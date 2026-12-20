@@ -45,6 +45,17 @@ jobs:
           if (Test-Path "$dir\selftest.txt") { Get-Content "$dir\selftest.txt" } else { Write-Host "No report written" }
           exit $p.ExitCode
 
+      - name: Screens as text (for reviewing without artifact access)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem selftest -Filter *.png | Where-Object { $_.Name -match 'light|05-home-dark|08-capsule-sending-dark' } | ForEach-Object {
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            for ($i = 0; $i -lt $b64.Length; $i += 8000) {
+              Write-Output ("SCREEN " + $_.Name + " " + $b64.Substring($i, [Math]::Min(8000, $b64.Length - $i)))
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: ClickDrop-Windows
