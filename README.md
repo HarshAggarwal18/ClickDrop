@@ -12,16 +12,18 @@ Pair your Android phone and Windows PC once, then move files between them over y
 
 ## Install
 
-Builds come from GitHub Actions: open the repository's **Actions** tab, pick the latest green **Build and test** run, and download `ClickDrop-Windows` and `ClickDrop-Android` under *Artifacts* (you need to be signed in to GitHub).
+Download `ClickDrop.exe` (PC) and `ClickDrop.apk` (phone) from the repository's [**Releases**](https://github.com/HarshAggarwal18/ClickDrop/releases) page. Each release is built and tested by GitHub Actions from the tagged code, and `SHA256SUMS.txt` lists the files' checksums. To check a download in PowerShell: `Get-FileHash .\ClickDrop.exe` and compare with that file.
+
+Newer, untagged builds are in the **Actions** tab: open the latest green **Build and test** run and download `ClickDrop-Windows` and `ClickDrop-Android` under *Artifacts* (you need to be signed in to GitHub).
 
 **Windows 10/11 (64-bit):**
-1. Unzip and run `ClickDrop.exe`. It's unsigned, so SmartScreen warns: **More info → Run anyway**.
+1. Run `ClickDrop.exe` (unzip it first if it came from the Actions tab). It's unsigned, so SmartScreen warns: **More info → Run anyway**.
 2. When Windows Firewall asks, allow **Private networks** only.
 3. Make sure your Wi-Fi is set to *Private*: Settings → Network & internet → Wi-Fi → (your network) → **Private network**. Do the same if you use your phone's hotspot.
 4. ClickDrop lives in the notification area (the amber bolt near the clock). Settings → turn on **Start with Windows** if you want it always ready.
 
 **Android 8 or newer (tested target: Samsung Galaxy, One UI):**
-1. Unzip, open `ClickDrop.apk`, and allow your file manager to install apps when asked.
+1. Open `ClickDrop.apk` (unzip it first if it came from the Actions tab), and allow your file manager to install apps when asked.
 2. Open ClickDrop, allow notifications.
 3. Settings tab → **Allow** background use. On Galaxy phones also: Settings → Apps → ClickDrop → Battery → **Unrestricted**. Without this, Samsung may stop ClickDrop in your pocket.
 

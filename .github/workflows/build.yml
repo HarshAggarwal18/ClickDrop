@@ -3,6 +3,7 @@ name: Build and test
 on:
   push:
     branches: [main, "claude/**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -145,3 +146,38 @@ jobs:
           name: android-screens
           path: android/screens
           if-no-files-found: ignore
+
+  release:
+    name: Publish release (version tags only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android, android-device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "<Version>$v</Version>" windows/Directory.Build.props
+          grep -q "versionName = \"$v\"" android/app/build.gradle.kts
+          test -f "docs/releases/$GITHUB_REF_NAME.md"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClickDrop-Windows
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClickDrop-Android
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum ClickDrop.exe ClickDrop.apk | tee SHA256SUMS.txt
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/ClickDrop.exe dist/ClickDrop.apk dist/SHA256SUMS.txt \
+            --title "ClickDrop $GITHUB_REF_NAME" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            --prerelease --verify-tag

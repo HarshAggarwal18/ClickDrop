@@ -10,6 +10,8 @@
   - Windows self-test: DPAPI key, Mark of the Web, Review holding, byte-identical copies, all screens rendered
   - Android 14 emulator: Keystore keys + Android TLS, pairing, transfers both ways, installers refused; every screen captured in light and dark
 - [x] Design: Zippy mascot, Inter, amber accent, light and dark on both apps; photo-picker shortcut on the phone
+- [x] Release v0.1.0 (pre-release): tagging `vX.Y.Z` builds, tests and publishes the exe, APK and checksums
+- [ ] Permanent Android signing key in GitHub secrets (`CLICKDROP_KEYSTORE_BASE64`, `CLICKDROP_KEYSTORE_PASSWORD`, `CLICKDROP_KEY_ALIAS`, `CLICKDROP_KEY_PASSWORD`) so phone updates install without a reinstall
 - [ ] **Real-device test**: pair, internet off, video PC → phone, photos phone → PC, hashes match
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 
