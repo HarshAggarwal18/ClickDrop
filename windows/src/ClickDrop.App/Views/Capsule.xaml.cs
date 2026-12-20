@@ -66,7 +66,7 @@ public partial class Capsule : Window
             case TransferState.Done:
                 SetBadge(outgoing ? "\uE73E" : "\uE896", good: true);
                 TitleText.Text = outgoing ? $"Sent to {peer}" : $"Received from {peer}";
-                DetailText.Text = item.Title + " · " + item.Status;
+                DetailText.Text = item.Title + "\n" + item.Status;
                 SetBar(null);
                 if (item.CanShow) AddButton("Show", () => { if (item.FirstSavedPath is string p) Shell.ShowInFolder(p); FadeOut(); });
                 if (item.CanReview) AddButton("Review", () => { _app.OpenReviewFolder(); FadeOut(); });
@@ -92,7 +92,7 @@ public partial class Capsule : Window
             default:
                 SetBadge(outgoing ? "\uE898" : "\uE896", good: true);
                 TitleText.Text = (outgoing ? $"Sending to {peer}" : $"Receiving from {peer}") + more;
-                DetailText.Text = s.State == TransferState.Transferring ? item.Title + " · " + item.Status : item.Status;
+                DetailText.Text = s.State == TransferState.Transferring ? item.Title + "\n" + item.Status : item.Status;
                 SetBar(s.State == TransferState.Transferring ? item.Progress / 100 : -1);
                 AddButton("Cancel", () => _app.Cancel(item));
                 Present(autoHide: null);

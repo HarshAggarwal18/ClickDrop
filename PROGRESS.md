@@ -4,7 +4,11 @@
 - [x] Protocol: TLS with pinned keys, QR pairing with six-digit check, push-only transfers, SHA-256 verification
 - [x] Windows app: tray, Ctrl+Alt+S from File Explorer, drag and drop, Send to menu, pairing window, progress capsule, approvals, save folder, Review (held), Mark of the Web, pause, start with Windows
 - [x] Android app: QR pairing, Share → ClickDrop (no picker with one PC), Send files, private Inbox (save, share, delete), approvals, pocket service, battery setting
-- [x] Automated tests: .NET ↔ .NET (Windows TLS), Kotlin ↔ .NET, Android Keystore + Android TLS on an emulator
+- [x] Automated tests (run on every push by GitHub Actions):
+  - 45 .NET tests on Windows (Windows TLS): pairing, both directions, impostors, refusals, limits
+  - Kotlin ↔ .NET on Windows and Linux: pairing and transfers between the two implementations
+  - Windows self-test: DPAPI key, Mark of the Web, Review holding, byte-identical copies, all screens rendered
+  - Android 14 emulator: Keystore keys + Android TLS, pairing, transfers both ways, installers refused
 - [ ] **Real-device test**: pair, internet off, video PC → phone, photos phone → PC, hashes match
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 

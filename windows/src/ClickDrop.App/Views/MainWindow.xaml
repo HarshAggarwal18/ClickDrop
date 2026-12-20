@@ -40,8 +40,8 @@
         </Border>
 
         <!-- ───────────── Home ───────────── -->
-        <ScrollViewer Grid.Row="2" x:Name="HomePage" VerticalScrollBarVisibility="Auto" Padding="0,0,0,20">
-            <StackPanel Margin="0,8,0,20">
+        <ScrollViewer Grid.Row="2" x:Name="HomePage" VerticalScrollBarVisibility="Auto" Margin="0,0,-16,0">
+            <StackPanel Margin="0,8,16,20">
                 <Border x:Name="Banner" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed" Padding="14,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -168,8 +168,8 @@
         </ScrollViewer>
 
         <!-- ───────────── Devices ───────────── -->
-        <ScrollViewer Grid.Row="2" x:Name="DevicesPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-            <StackPanel Margin="0,0,0,20">
+        <ScrollViewer Grid.Row="2" x:Name="DevicesPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="0,0,-16,0">
+            <StackPanel Margin="0,0,16,20">
                 <TextBlock Text="PAIRED DEVICES" Style="{StaticResource SectionLabel}" />
                 <TextBlock x:Name="NoDevices" Text="No devices yet." Style="{StaticResource Secondary}" Margin="4,0,0,8" />
                 <ItemsControl x:Name="DeviceList">
@@ -223,8 +223,8 @@
         </ScrollViewer>
 
         <!-- ───────────── Settings ───────────── -->
-        <ScrollViewer Grid.Row="2" x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-            <StackPanel Margin="0,0,0,24">
+        <ScrollViewer Grid.Row="2" x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="0,0,-16,0">
+            <StackPanel Margin="0,0,16,24">
                 <TextBlock Text="THIS PC" Style="{StaticResource SectionLabel}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
