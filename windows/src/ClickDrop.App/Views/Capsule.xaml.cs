@@ -28,7 +28,6 @@ public partial class Capsule : Window
     private string? _transferId;
     private bool _approvalVisible;
     private bool _shown;
-    private double _fraction;
 
     public Capsule(AppController app)
     {
@@ -41,7 +40,6 @@ public partial class Capsule : Window
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
             SetWindowLong(hwnd, GwlExStyle, GetWindowLong(hwnd, GwlExStyle) | WsExNoActivate | WsExToolWindow);
         };
-        BarTrack.SizeChanged += (_, _) => LayoutBar();
         SizeChanged += (_, _) => Place();
     }
 
@@ -61,39 +59,45 @@ public partial class Capsule : Window
         Buttons.Children.Clear();
         string more = activeCount > 1 ? $" · +{activeCount - 1} more" : "";
 
+        int held = item.HeldCount;
+        string what = $"{item.Title} {item.Peer}";
         switch (s.State)
         {
             case TransferState.Done:
-                SetBadge(outgoing ? "\uE73E" : "\uE896", good: true);
-                TitleText.Text = outgoing ? $"Sent to {peer}" : $"Received from {peer}";
-                DetailText.Text = item.Title + "\n" + item.Status;
-                SetBar(null);
-                if (item.CanShow) AddButton("Show", () => { if (item.FirstSavedPath is string p) Shell.ShowInFolder(p); FadeOut(); });
+                SetLook(held > 0 ? Mood.Review : Mood.Hero, verified: held == 0);
+                TitleText.Text = held > 0
+                    ? $"Received · {held} held for review"
+                    : outgoing ? "Delivered and verified" : "Received and verified";
+                DetailText.Text = s.TotalBytes > 0 ? $"{what} · {Format.Bytes(s.TotalBytes)}" : what;
+                SetRing(null);
+                if (item.CanShow) AddButton("Show in folder", () => { if (item.FirstSavedPath is string p) Shell.ShowInFolder(p); FadeOut(); });
                 if (item.CanReview) AddButton("Review", () => { _app.OpenReviewFolder(); FadeOut(); });
                 Present(autoHide: TimeSpan.FromSeconds(item.CanReview ? 9 : 5));
                 break;
             case TransferState.PartlyDone:
             case TransferState.Failed:
             case TransferState.Declined:
-                SetBadge("\uE783", good: false);
+                SetLook(s.State == TransferState.Failed ? Mood.Offline : Mood.Guard, verified: false);
                 TitleText.Text = s.State == TransferState.PartlyDone ? "Some files didn't arrive" : outgoing ? $"Couldn't send to {peer}" : $"Couldn't receive from {peer}";
                 DetailText.Text = item.Status;
-                SetBar(null);
+                SetRing(null);
                 if (item.CanRetry) AddButton("Try again", () => { _app.Retry(item); });
                 Present(autoHide: TimeSpan.FromSeconds(9));
                 break;
             case TransferState.Canceled:
-                SetBadge("\uE711", good: false);
+                SetLook(Mood.Sleep, verified: false);
                 TitleText.Text = "Canceled";
-                DetailText.Text = item.Title;
-                SetBar(null);
+                DetailText.Text = what;
+                SetRing(null);
                 Present(autoHide: TimeSpan.FromSeconds(3));
                 break;
             default:
-                SetBadge(outgoing ? "\uE898" : "\uE896", good: true);
-                TitleText.Text = (outgoing ? $"Sending to {peer}" : $"Receiving from {peer}") + more;
-                DetailText.Text = s.State == TransferState.Transferring ? item.Title + "\n" + item.Status : item.Status;
-                SetBar(s.State == TransferState.Transferring ? item.Progress / 100 : -1);
+                SetLook(Mood.Fly, verified: false);
+                bool moving = s.State == TransferState.Transferring;
+                string percent = moving ? $" · {item.Progress:0}%" : "";
+                TitleText.Text = (outgoing ? $"Sending to {peer}" : $"Receiving from {peer}") + percent + more;
+                DetailText.Text = moving ? item.Title + "\n" + item.Status : item.Status;
+                SetRing(moving ? item.Progress / 100 : -1);
                 AddButton("Cancel", () => _app.Cancel(item));
                 Present(autoHide: null);
                 break;
@@ -105,10 +109,10 @@ public partial class Capsule : Window
         if (_approvalVisible) return;
         _transferId = null;
         Buttons.Children.Clear();
-        SetBadge(isError ? "\uE783" : "\uE946", good: !isError);
+        SetLook(isError ? Mood.Offline : Mood.Hero, verified: false);
         TitleText.Text = title;
         DetailText.Text = detail;
-        SetBar(null);
+        SetRing(null);
         Present(autoHide: TimeSpan.FromSeconds(isError ? 7 : 4));
     }
 
@@ -117,13 +121,14 @@ public partial class Capsule : Window
         _approvalVisible = true;
         _transferId = null;
         Buttons.Children.Clear();
-        SetBadge("\uE896", good: true);
+        SetLook(Mood.Review, verified: false);
+        Pill.BorderBrush = new SolidColorBrush(Color.FromArgb(0x5C, 0xFF, 0xB0, 0x1F));
         string first = request.Files.FirstOrDefault()?.Name ?? "Files";
         int n = request.Files.Count;
         TitleText.Text = $"{request.From.Name} wants to send {Format.FileCount(n)}";
         DetailText.Text = (n == 1 ? first : $"{first} and {n - 1} more") + " · " + Format.Bytes(request.TotalBytes)
-            + (request.Burst ? "\nUnusually many transfers in the last minute, so ClickDrop is asking first." : "");
-        SetBar(null);
+            + (request.Burst ? "\nThat's more than usual in a minute, so ClickDrop is asking first." : "");
+        SetRing(null);
         bool answered = false;
         void Answer(bool yes)
         {
@@ -152,7 +157,12 @@ public partial class Capsule : Window
     private void AddButton(string text, Action click, bool primary = false)
     {
         var b = new Button { Content = text, Style = (Style)FindResource("PillButton") };
-        if (primary) b.Background = (Brush)FindResource("BrandGradient");
+        if (primary)
+        {
+            b.Background = (Brush)FindResource("AmberBrush");
+            b.Foreground = (Brush)FindResource("InkBrush");
+            b.FontWeight = FontWeights.SemiBold;
+        }
         b.Click += (_, e) =>
         {
             e.Handled = true;
@@ -161,40 +171,50 @@ public partial class Capsule : Window
         Buttons.Children.Add(b);
     }
 
-    private void SetBadge(string glyph, bool good)
+    private void SetLook(Mood mood, bool verified)
     {
-        BadgeGlyph.Text = glyph;
-        Badge.Background = good ? (Brush)FindResource("BrandGradient") : (Brush)FindResource("DangerBrush");
+        Zippy.Show(Avatar, mood);
+        TitleGlyph.Visibility = verified ? Visibility.Visible : Visibility.Collapsed;
+        Pill.BorderBrush = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
     }
 
-    /// <summary>null hides the bar, a negative value pulses (waiting), 0..1 shows progress.</summary>
-    private void SetBar(double? fraction)
+    /// <summary>null hides the ring, a negative value spins (waiting), 0..1 shows progress.</summary>
+    private void SetRing(double? fraction)
     {
-        BarFill.BeginAnimation(OpacityProperty, null);
+        Spin.BeginAnimation(RotateTransform.AngleProperty, null);
+        Spin.Angle = 0;
         if (fraction is null)
         {
-            BarTrack.Visibility = Visibility.Collapsed;
+            Ring.Visibility = RingTrack.Visibility = Visibility.Collapsed;
             return;
         }
-        BarTrack.Visibility = Visibility.Visible;
+        Ring.Visibility = RingTrack.Visibility = Visibility.Visible;
         if (fraction < 0)
         {
-            _fraction = 1;
-            BarFill.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 0.9, TimeSpan.FromMilliseconds(700))
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
-            });
+            Ring.Data = Arc(0.22);
+            if (SystemParameters.ClientAreaAnimation)
+                Spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.1)) { RepeatBehavior = RepeatBehavior.Forever });
         }
         else
         {
-            _fraction = Math.Clamp(fraction.Value, 0, 1);
-            BarFill.Opacity = 1;
+            Ring.Data = Arc(Math.Clamp(fraction.Value, 0, 1));
         }
-        LayoutBar();
     }
 
-    private void LayoutBar() => BarFill.Width = Math.Max(0, BarTrack.ActualWidth * _fraction);
+    /// <summary>A clockwise arc from twelve o'clock around the 52 px avatar.</summary>
+    private static Geometry Arc(double fraction)
+    {
+        const double c = 26, r = 24.5;
+        if (fraction >= 0.999) return new EllipseGeometry(new Point(c, c), r, r);
+        if (fraction <= 0.001) return Geometry.Empty;
+        double angle = fraction * 2 * Math.PI;
+        var end = new Point(c + r * Math.Sin(angle), c - r * Math.Cos(angle));
+        var figure = new PathFigure { StartPoint = new Point(c, c - r), IsClosed = false };
+        figure.Segments.Add(new ArcSegment(end, new Size(r, r), 0, fraction > 0.5, SweepDirection.Clockwise, true));
+        var geometry = new PathGeometry(new[] { figure });
+        geometry.Freeze();
+        return geometry;
+    }
 
     // ───────────────────────── showing and hiding ─────────────────────────
 

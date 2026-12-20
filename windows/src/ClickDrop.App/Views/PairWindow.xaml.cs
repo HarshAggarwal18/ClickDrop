@@ -28,6 +28,9 @@ public partial class PairWindow : Window
     {
         _app = app;
         InitializeComponent();
+        Zippy.Show(ScanMascot, Mood.Scan);
+        Zippy.Float(ScanMascot);
+        Zippy.Float(ResultMascot);
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => Tick(), Dispatcher);
         Closed += (_, _) =>
         {
@@ -71,7 +74,7 @@ public partial class PairWindow : Window
             NewCode();
             return;
         }
-        Countdown.Text = $"New code in {(int)left.TotalMinutes}:{left.Seconds:00}";
+        Countdown.Text = $"New code in {(int)left.TotalMinutes}:{left.Seconds:00} · each code works once";
     }
 
     private static ImageSource RenderQr(string text)
@@ -102,7 +105,7 @@ public partial class PairWindow : Window
         _timer.Stop();
         _pending?.TrySetResult(null);
         _pending = answer;
-        ConfirmIntro.Text = $"“{request.PeerName}” wants to pair. Check that your phone shows the same six digits.";
+        ConfirmIntro.Text = $"“{request.PeerName}” wants to pair. Your phone should show the same six digits.";
         CodeText.Text = request.Code.Length == 6 ? request.Code[..3] + " " + request.Code[3..] : request.Code;
         AutoReceive.IsChecked = true;
         Show(ConfirmStep);
@@ -113,7 +116,7 @@ public partial class PairWindow : Window
     {
         _paired = true;
         _timer.Stop();
-        ShowResult("\uE73E", true, $"Paired with {device.Name}",
+        ShowResult(Mood.Paired, $"Paired with {device.Name}",
             "Select files in File Explorer and press Ctrl + Alt + S, or drop them on ClickDrop. On the phone, use Share → ClickDrop.",
             busy: false, button: "Done");
     }
@@ -125,7 +128,7 @@ public partial class PairWindow : Window
         _pending?.TrySetResult(null);
         _pending = null;
         _retryOnButton = true;
-        ShowResult("\uE711", false, "Pairing didn't finish", Messages.Describe(reason) + " Nothing was shared, and nothing was saved.",
+        ShowResult(Mood.Offline, "Pairing didn't finish", Messages.Describe(reason) + " Nothing was shared, and nothing was saved.",
             busy: false, button: "Show a new code");
     }
 
@@ -135,7 +138,7 @@ public partial class PairWindow : Window
     {
         _pending?.TrySetResult(new PairingDecision(AutoReceive.IsChecked == true));
         _pending = null;
-        ShowResult("\uE72E", true, "Confirm on your phone", "Tap “Codes match” on your phone to finish.", busy: true, button: null);
+        ShowResult(Mood.Scan, "Confirm on your phone", "Tap “Codes match” on your phone to finish.", busy: true, button: null);
     }
 
     private void OnNoMatch(object sender, RoutedEventArgs e)
@@ -143,7 +146,7 @@ public partial class PairWindow : Window
         _pending?.TrySetResult(null);
         _pending = null;
         _retryOnButton = true;
-        ShowResult("\uE711", false, "Not paired", "You said the codes didn't match, so the connection was refused and nothing was saved.",
+        ShowResult(Mood.Guard, "Not paired", "You said the codes didn't match, so the connection was refused and nothing was saved.",
             busy: false, button: "Show a new code");
     }
 
@@ -160,11 +163,9 @@ public partial class PairWindow : Window
         }
     }
 
-    private void ShowResult(string glyph, bool good, string title, string text, bool busy, string? button)
+    private void ShowResult(Mood mood, string title, string text, bool busy, string? button)
     {
-        ResultGlyph.Text = glyph;
-        if (good) ResultBadge.Background = (Brush)FindResource("BrandGradient");
-        else ResultBadge.Background = (Brush)FindResource("DangerBrush");
+        Zippy.Show(ResultMascot, mood);
         ResultTitle.Text = title;
         ResultText.Text = text;
         ResultProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;

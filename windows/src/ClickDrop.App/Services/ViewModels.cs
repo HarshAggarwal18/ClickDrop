@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using ClickDrop.Core.Files;
 using ClickDrop.Core.Node;
 using ClickDrop.Core.Transfer;
 using ClickDrop.Core.Trust;
@@ -68,6 +69,7 @@ public static class Format
 public sealed class TransferItem : Observable
 {
     private string _title = "", _subtitle = "", _glyph = "", _status = "";
+    private string _kind = "other", _kindGlyph = "\uE7C3", _peer = "", _detail = "", _badge = "", _tone = "";
     private double _progress;
     private bool _active, _indeterminate, _canCancel, _canRetry, _canShow, _canReview, _failed;
 
@@ -88,6 +90,23 @@ public sealed class TransferItem : Observable
     public string Glyph { get => _glyph; private set => Set(ref _glyph, value); }
 
     public string Status { get => _status; private set => Set(ref _status, value); }
+
+    /// <summary>photo, video, doc or other: picks the tile color in the list.</summary>
+    public string Kind { get => _kind; private set => Set(ref _kind, value); }
+
+    public string KindGlyph { get => _kindGlyph; private set => Set(ref _kindGlyph, value); }
+
+    /// <summary>"to Galaxy S24" or "from Galaxy S24".</summary>
+    public string Peer { get => _peer; private set => Set(ref _peer, value); }
+
+    /// <summary>The second line: size and time when finished, the reason when it failed.</summary>
+    public string Detail { get => _detail; private set => Set(ref _detail, value); }
+
+    /// <summary>Short result on the right: Verified, Held for review, Failed…</summary>
+    public string Badge { get => _badge; private set => Set(ref _badge, value); }
+
+    /// <summary>ok, warn, bad or muted.</summary>
+    public string Tone { get => _tone; private set => Set(ref _tone, value); }
 
     public double Progress { get => _progress; private set => Set(ref _progress, value); }
 
@@ -118,7 +137,19 @@ public sealed class TransferItem : Observable
         Glyph = outgoing ? "\uE898" : "\uE896";
         int count = s.Files.Count;
         string first = s.Files.Count > 0 ? s.Files[0].Name : "Files";
-        Title = count <= 1 ? first : $"{first} and {count - 1} more";
+        FileCategory[] categories = s.Files.Select(f => FileTypes.CategoryOf(f.Name)).Distinct().ToArray();
+        FileCategory? only = categories.Length == 1 ? categories[0] : null;
+        Title = count <= 1 ? first : only is FileCategory c && Plural(c) is string noun ? $"{count} {noun}" : $"{first} and {count - 1} more";
+        (Kind, KindGlyph) = only switch
+        {
+            FileCategory.Image => ("photo", "\uEB9F"),
+            FileCategory.Video => ("video", "\uE714"),
+            FileCategory.Document => ("doc", "\uE8A5"),
+            FileCategory.Audio => ("other", "\uE8D6"),
+            FileCategory.Archive => ("other", "\uF012"),
+            _ => ("other", "\uE7C3"),
+        };
+        Peer = (outgoing ? "to " : "from ") + s.PeerName;
         string peer = s.PeerName;
         string total = s.TotalBytes >= 0 ? Format.Bytes(s.TotalBytes) : "";
         int held = s.Files.Count(f => f.Held);
@@ -172,7 +203,29 @@ public sealed class TransferItem : Observable
                 Subtitle = $"{direction} · {Format.FileCount(count)} · {s.Started.LocalDateTime:t}";
                 break;
         }
+
+        string when = s.Started.LocalDateTime.ToString("t", CultureInfo.CurrentCulture);
+        (Badge, Tone, Detail) = s.State switch
+        {
+            TransferState.Done when held > 0 => (held == count ? "Held for review" : $"{held} held for review", "warn",
+                $"{total} · {when} · open them from the Review folder when you're sure"),
+            TransferState.Done => ("Verified", "ok", $"{total} · {when}" + (count > 1 ? $" · {Format.FileCount(count)}" : "")),
+            TransferState.PartlyDone => (outgoing ? "Partly sent" : "Partly received", "warn", Status),
+            TransferState.Canceled => ("Canceled", "muted", $"{Format.FileCount(count)} · {when}"),
+            TransferState.Declined => ("Declined", "bad", Status),
+            TransferState.Failed => (outgoing ? "Not sent" : "Not received", "bad", Status),
+            _ => ("", "", Status),
+        };
     }
+
+    private static string? Plural(FileCategory c) => c switch
+    {
+        FileCategory.Image => "photos",
+        FileCategory.Video => "videos",
+        FileCategory.Document => "documents",
+        FileCategory.Audio => "audio files",
+        _ => null,
+    };
 
     private static string? FirstReason(TransferSnapshot s) =>
         s.Files.Select(f => f.Reason).FirstOrDefault(r => r is not null) is string code ? Messages.Describe(code) : null;

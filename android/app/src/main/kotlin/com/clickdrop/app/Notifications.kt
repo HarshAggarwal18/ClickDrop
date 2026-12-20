@@ -24,7 +24,7 @@ object Notifications {
     private const val CH_PROGRESS = "progress"
     private const val CH_DONE = "done"
     private const val CH_REQUESTS = "requests"
-    private const val BRAND = 0xFF0F9F92.toInt()
+    private const val BRAND = 0xFFF29400.toInt() // amber, a shade deeper so it reads on white
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)

@@ -52,7 +52,7 @@ public sealed class TrayIcon : IDisposable
     {
         try
         {
-            var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/ClickDrop.ico"));
+            var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Tray.ico"));
             if (info is not null)
             {
                 using Stream s = info.Stream;

@@ -106,6 +106,38 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Colors that differ between light and dark mode, as 0xAARRGGBB.</summary>
+    private static readonly (string Key, uint Light, uint Dark)[] Palette =
+    {
+        ("WindowBrush", 0xFFFFFFFF, 0xFF161618),
+        ("SidebarBrush", 0xFFF3F2F0, 0xFF1E1E20),
+        ("CardBrush", 0xFFF5F5F7, 0xFF232326),
+        ("RaisedBrush", 0xFFFFFFFF, 0xFF2C2C2F),
+        ("TextBrush", 0xFF1D1D1F, 0xFFF5F5F7),
+        ("SubtleTextBrush", 0xFF6E6E73, 0xFFA1A1A6),
+        ("HairlineBrush", 0x14000000, 0x1FFFFFFF),
+        ("StrokeBrush", 0x24000000, 0x2EFFFFFF),
+        ("SoftFillBrush", 0x0D000000, 0x14FFFFFF),
+        ("HoverFillBrush", 0x17000000, 0x24FFFFFF),
+        ("TrackBrush", 0xFFE8E8EB, 0xFF3A3A3D),
+        ("SwitchOffBrush", 0xFFE3E3E8, 0xFF48484A),
+        ("BarBrush", 0xFF1D1D1F, 0xFFF5F5F7),
+        ("BrandTextBrush", 0xFFA85B00, 0xFFFFB01F),
+        ("VerifiedTextBrush", 0xFF18804D, 0xFF3DD68C),
+        ("DangerTextBrush", 0xFFC9302C, 0xFFFF6B6F),
+        ("DropZoneBrush", 0xFFF7F7F8, 0xFF1C1C1F),
+        ("PhotoTintBrush", 0xFFFFF4E0, 0xFF3A2C12),
+        ("PhotoInkBrush", 0xFFA85B00, 0xFFFFB01F),
+        ("VideoTintBrush", 0xFFEEF2FF, 0xFF1F2742),
+        ("VideoInkBrush", 0xFF2B5BD7, 0xFF8EA8FF),
+        ("DocTintBrush", 0xFFEAF6EF, 0xFF15301F),
+        ("DocInkBrush", 0xFF18804D, 0xFF3DD68C),
+        ("NeutralTintBrush", 0xFFF2F2F4, 0xFF2C2C2F),
+        ("NeutralInkBrush", 0xFF3A3A3C, 0xFFD1D1D6),
+    };
+
+    private static Color Argb(uint c) => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+
     /// <summary>Loads the Windows 11 look (Fluent) and ClickDrop's light or dark colors.</summary>
     public static void ApplyTheme(bool dark)
     {
@@ -120,9 +152,11 @@ public partial class App : Application
         {
             Log.Error("Windows 11 theme unavailable, using the classic look", e);
         }
-        app.Resources["BrandTextBrush"] = new SolidColorBrush(dark ? Color.FromRgb(0x4F, 0xE0, 0xCF) : Color.FromRgb(0x0B, 0x7F, 0x74));
-        app.Resources["SoftFillBrush"] = new SolidColorBrush(dark ? Color.FromArgb(0x17, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x0F, 0, 0, 0));
-        app.Resources["HairlineBrush"] = new SolidColorBrush(dark ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1C, 0, 0, 0));
-        app.Resources["DropZoneBrush"] = new SolidColorBrush(dark ? Color.FromArgb(0x0C, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x08, 0x0F, 0x9F, 0x92));
+        foreach ((string key, uint light, uint darkColor) in Palette)
+        {
+            var brush = new SolidColorBrush(Argb(dark ? darkColor : light));
+            brush.Freeze();
+            app.Resources[key] = brush;
+        }
     }
 }

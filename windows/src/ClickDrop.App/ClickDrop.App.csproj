@@ -27,5 +27,8 @@
   <ItemGroup>
     <Resource Include="Assets\ClickDrop.png" />
     <Resource Include="Assets\ClickDrop.ico" />
+    <Resource Include="Assets\Tray.ico" />
+    <Resource Include="Assets\Zippy\*.png" />
+    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 </Project>

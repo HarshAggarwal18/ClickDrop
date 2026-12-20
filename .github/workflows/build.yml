@@ -49,7 +49,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-ChildItem selftest -Filter *.png | Where-Object { $_.Name -match 'light|05-home-dark|08-capsule-sending-dark' } | ForEach-Object {
+          Get-ChildItem selftest -Filter *.png | ForEach-Object {
             $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
             for ($i = 0; $i -lt $b64.Length; $i += 8000) {
               Write-Output ("SCREEN " + $_.Name + " " + $b64.Substring($i, [Math]::Min(8000, $b64.Length - $i)))

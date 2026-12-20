@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
         VersionText.Text = $"ClickDrop {version} · works on your local network only";
         BuildShortcuts();
+        Zippy.Float(HeroMascot);
 
         _app.StateChanged += Refresh;
         _app.TransferItems.CollectionChanged += (_, _) => RefreshTransfers();
@@ -62,55 +63,98 @@ public partial class MainWindow : Window
         TrustedDevice? target = _app.Target();
         IReadOnlyList<TrustedDevice> all = _app.Trust.All();
         bool paired = target is not null;
-        DeviceCard.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
-        EmptyCard.Visibility = paired ? Visibility.Collapsed : Visibility.Visible;
+        bool paused = _app.IsPaused;
         NoDevices.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        if (target is not null)
+        SendButton.Visibility = paired && !paused ? Visibility.Visible : Visibility.Collapsed;
+        PairButton.Visibility = paired ? Visibility.Collapsed : Visibility.Visible;
+        ResumeButton.Visibility = paired && paused ? Visibility.Visible : Visibility.Collapsed;
+        ReceivedButton.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
+        DropHint.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
+        DropTitle.Text = paired ? "Drop files here" : "Pair a phone, then drop files here";
+
+        if (target is null)
         {
-            DeviceName.Text = target.Name;
-            (Brush dot, string text) = _app.TargetReachability switch
+            SetHero(Mood.Wave, null, "Pair your phone.",
+                "Scan one code with ClickDrop on your phone. After that, files just arrive: no prompts, no account, no cloud.");
+            SetStatus("MutedDotBrush", "No phone yet", "Pair to start", halo: false);
+        }
+        else if (paused)
+        {
+            SetHero(Mood.Sleep, ("\uE769", "BrandTextBrush", "Paused"), "ClickDrop is paused.",
+                "Nothing can connect, send or receive. Resume when you want files to move again.");
+            SetStatus("WarningBrush", target.Name, "Paused", halo: false);
+        }
+        else
+        {
+            string name = target.Name;
+            switch (_app.TargetReachability)
             {
-                Reachability.Reachable => ((Brush)FindResource("SuccessBrush"), "Reachable · encrypted"),
-                Reachability.Unreachable => ((Brush)FindResource("WarningBrush"), "Not reachable · open ClickDrop on the phone, same Wi-Fi"),
-                Reachability.Checking => ((Brush)FindResource("MutedDotBrush"), "Looking for it…"),
-                _ => ((Brush)FindResource("MutedDotBrush"), _app.IsPaused ? "Paused" : "Last seen " + Format.Ago(target.LastSeen)),
-            };
-            ReachDot.Fill = dot;
-            ReachText.Text = text;
+                case Reachability.Reachable:
+                    SetHero(Mood.Hero, ("\uEA18", "VerifiedTextBrush", "Paired and verified"), $"{name} is ready.",
+                        "Files you send land in its ClickDrop inbox, unopened. Photos and videos keep their original quality.");
+                    SetStatus("TealBrush", name, "Connected · encrypted", halo: true);
+                    break;
+                case Reachability.Unreachable:
+                    SetHero(Mood.Offline, ("\uE7BA", "BrandTextBrush", "Not on this network right now"), $"Can't reach {name}.",
+                        "Open ClickDrop on the phone and check that both are on the same Wi-Fi, cable network or hotspot.");
+                    SetStatus("WarningBrush", name, "Not reachable", halo: false);
+                    break;
+                case Reachability.Checking:
+                    SetHero(Mood.Search, ("\uE721", "SubtleTextBrush", "Looking for it on your network…"), $"{name} is paired.",
+                        "Files you send land in its ClickDrop inbox, unopened.");
+                    SetStatus("MutedDotBrush", name, "Looking for it…", halo: false);
+                    break;
+                default:
+                    SetHero(Mood.Hero, ("\uEA18", "VerifiedTextBrush", "Paired and verified"), $"{name} is ready.",
+                        "Files you send land in its ClickDrop inbox, unopened. Photos and videos keep their original quality.");
+                    SetStatus("MutedDotBrush", name, "Last seen " + Format.Ago(target.LastSeen), halo: false);
+                    break;
+            }
 
             _updatingPicker = true;
-            TargetPicker.Visibility = all.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            TargetRow.Visibility = all.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             TargetPicker.ItemsSource = all;
             TargetPicker.SelectedItem = all.FirstOrDefault(d => d.Pin == target.Pin);
             _updatingPicker = false;
         }
 
-        if (_app.IsPaused)
-        {
-            ShowBanner("ClickDrop is paused. Nothing can connect until you resume.", "Resume");
-            StatusDot.Fill = (Brush)FindResource("WarningBrush");
-            StatusText.Text = "Paused";
-            PauseButton.Content = "Resume connections";
-        }
-        else if (_app.StartError is string error)
+        if (!paused && _app.StartError is string error)
         {
             ShowBanner(error, null);
-            StatusDot.Fill = (Brush)FindResource("DangerBrush");
-            StatusText.Text = "Can't receive";
-            PauseButton.Content = "Pause all connections";
+            SetStatus("DangerBrush", target?.Name ?? "ClickDrop", "Can't receive right now", halo: false);
         }
         else
         {
             Banner.Visibility = Visibility.Collapsed;
-            StatusDot.Fill = (Brush)FindResource("SuccessBrush");
-            StatusText.Text = "On";
-            PauseButton.Content = "Pause all connections";
         }
+        PauseButton.Content = paused ? "Resume" : "Pause";
 
         FolderText.Text = PathText.Friendly(_app.SaveFolder);
         FolderText.ToolTip = _app.SaveFolder;
         RefreshTransfers();
+    }
+
+    private void SetHero(Mood mood, (string Glyph, string Brush, string Text)? eyebrow, string title, string text)
+    {
+        Zippy.Show(HeroMascot, mood);
+        HeroTitle.Text = title;
+        HeroText.Text = text;
+        Eyebrow.Visibility = eyebrow is null ? Visibility.Collapsed : Visibility.Visible;
+        if (eyebrow is not (string glyph, string brush, string label)) return;
+        EyebrowGlyph.Text = glyph;
+        EyebrowText.Text = label;
+        EyebrowGlyph.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        EyebrowText.SetResourceReference(TextBlock.ForegroundProperty, brush);
+    }
+
+    private void SetStatus(string brush, string name, string text, bool halo)
+    {
+        StatusDot.SetResourceReference(Shape.FillProperty, brush);
+        StatusHalo.SetResourceReference(Shape.FillProperty, brush);
+        StatusHalo.Visibility = halo ? Visibility.Visible : Visibility.Hidden;
+        StatusName.Text = name;
+        StatusText.Text = text;
     }
 
     private void RefreshTransfers()
@@ -131,42 +175,39 @@ public partial class MainWindow : Window
     private void BuildShortcuts()
     {
         ShortcutList.Children.Clear();
-        AddShortcut("Ctrl + Alt + S", "Send files selected in File Explorer", AppController.HotkeySend);
-        AddShortcut("Ctrl + Alt + X", "Pause or resume all connections", AppController.HotkeyPause);
-        AddShortcut("Ctrl + Alt + R", "Open received files", AppController.HotkeyReceived);
-        ShortcutList.Children.Add(new TextBlock
-        {
-            Text = "Your usual Ctrl + C and Ctrl + V aren't changed. Changing these shortcuts is coming in the next version.",
-            Style = (Style)FindResource("Secondary"),
-            FontSize = 12,
-            Margin = new Thickness(0, 8, 0, 0),
-        });
+        AddShortcut(new[] { "Ctrl", "Alt", "S" }, "Send files selected in File Explorer", AppController.HotkeySend);
+        AddShortcut(new[] { "Ctrl", "Alt", "X" }, "Pause or resume all connections", AppController.HotkeyPause);
+        AddShortcut(new[] { "Ctrl", "Alt", "R" }, "Open received files", AppController.HotkeyReceived);
     }
 
-    private void AddShortcut(string keys, string what, int id)
+    private void AddShortcut(string[] keys, string what, int id)
     {
         bool ok = !_app.HotkeyStatus.TryGetValue(id, out bool registered) || registered;
-        var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+        if (ShortcutList.Children.Count > 0) ShortcutList.Children.Add(new Border { Style = (Style)FindResource("Divider") });
+        var row = new Grid { Margin = new Thickness(0, 12, 0, 12) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var keyChip = new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 3, 8, 3),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new TextBlock { Text = keys, FontSize = 12, FontWeight = FontWeights.SemiBold },
-        };
-        keyChip.SetResourceReference(Border.BackgroundProperty, "SoftFillBrush");
-        row.Children.Add(keyChip);
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var label = new TextBlock
         {
-            Text = ok ? what : what + " — used by another app",
+            Text = ok ? what : what + " (another app already uses these keys)",
+            Style = (Style)FindResource("RowTitle"),
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 16, 0),
         };
-        if (!ok) label.Foreground = (Brush)FindResource("DangerBrush");
-        Grid.SetColumn(label, 1);
+        if (!ok) label.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
         row.Children.Add(label);
+        var caps = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (string key in keys)
+        {
+            caps.Children.Add(new Border
+            {
+                Style = (Style)FindResource("Keycap"),
+                Child = new TextBlock { Text = key, Style = (Style)FindResource("KeycapText") },
+            });
+        }
+        Grid.SetColumn(caps, 1);
+        row.Children.Add(caps);
         ShortcutList.Children.Add(row);
     }
 
@@ -232,9 +273,11 @@ public partial class MainWindow : Window
 
     private void SetDropHighlight(bool on)
     {
-        if (on) DropBorder.Stroke = (Brush)FindResource("BrandBrush");
-        else DropBorder.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
-        DropTitle.Text = on ? "Release to send" : "Drop files here to send";
+        DropBorder.SetResourceReference(Shape.StrokeProperty, on ? "AmberBrush" : "StrokeBrush");
+        DropBorder.SetResourceReference(Shape.FillProperty, on ? "DropHighlightBrush" : "DropZoneBrush");
+        DropBorder.StrokeThickness = on ? 2 : 1.5;
+        string? name = _app.Target()?.Name;
+        DropTitle.Text = on && name is not null ? $"Release to send to {name}" : name is null ? "Pair a phone, then drop files here" : "Drop files here";
     }
 
     // ───────────────────────── devices ─────────────────────────
