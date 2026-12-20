@@ -1,0 +1,542 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+using ClickDrop.App.Views;
+using ClickDrop.Core.Files;
+using ClickDrop.Core.Node;
+using ClickDrop.Core.Protocol;
+using ClickDrop.Core.Security;
+using ClickDrop.Core.Transfer;
+using ClickDrop.Core.Trust;
+
+namespace ClickDrop.App.Services;
+
+/// <summary>Lets the save folder change without restarting the engine.</summary>
+public sealed class SwitchableStorage : IReceiveStorage
+{
+    private volatile FolderReceiveStorage _current;
+
+    public SwitchableStorage(FolderReceiveStorage initial)
+    {
+        _current = initial;
+    }
+
+    public FolderReceiveStorage Current { get => _current; set => _current = value; }
+
+    public long AvailableBytes() => _current.AvailableBytes();
+
+    public IIncomingFile Create(string transferId, int index, string safeName, long expectedSize) =>
+        _current.Create(transferId, index, safeName, expectedSize);
+}
+
+public enum Reachability
+{
+    Unknown,
+    Checking,
+    Reachable,
+    Unreachable,
+}
+
+/// <summary>Owns the engine and connects it to the tray, shortcuts and windows. Lives on the UI thread.</summary>
+public sealed class AppController : INodeHost, IDisposable
+{
+    public const int HotkeySend = 1, HotkeyPause = 2, HotkeyReceived = 3;
+
+    private readonly Dispatcher _ui;
+    private readonly Dictionary<string, TransferItem> _transferIndex = new();
+    private readonly Queue<(IncomingRequest Request, TaskCompletionSource<bool> Answer)> _approvals = new();
+    private readonly DispatcherTimer _presenceTimer;
+    private HotkeyManager? _hotkeys;
+    private TrayIcon? _tray;
+    private MainWindow? _main;
+    private PairWindow? _pair;
+    private Capsule? _capsule;
+    private bool _showingApproval;
+    private int _pinging;
+
+    public AppController(Dispatcher ui)
+    {
+        _ui = ui;
+        Settings = Settings.Load();
+        Identity = IdentityStore.LoadOrCreate();
+        Trust = new TrustStore(Path.Combine(AppPaths.Config, "devices.json"));
+        Storage = new SwitchableStorage(MakeStorage(Settings.SaveFolder));
+        Node = new ClickDropNode(new NodeOptions { DeviceName = Settings.DeviceName, Kind = ProtocolInfo.KindWindows },
+            Identity, Trust, Storage, this);
+        Node.TransferChanged += s => _ui.BeginInvoke(() => OnTransferChanged(s));
+        Node.Paired += d => _ui.BeginInvoke(() => OnPaired(d));
+        Node.PairingFailed += reason => _ui.BeginInvoke(() => _pair?.ShowFailed(reason));
+        Trust.Changed += () => _ui.BeginInvoke(RefreshDevices);
+        _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => _ = CheckReachableAsync(), _ui);
+        RefreshDevices();
+    }
+
+    public Settings Settings { get; }
+
+    public DeviceIdentity Identity { get; }
+
+    public TrustStore Trust { get; }
+
+    public SwitchableStorage Storage { get; }
+
+    public ClickDropNode Node { get; }
+
+    public ObservableCollection<TransferItem> TransferItems { get; } = new();
+
+    public ObservableCollection<DeviceItem> Devices { get; } = new();
+
+    public Dictionary<int, bool> HotkeyStatus { get; } = new();
+
+    public string? StartError { get; private set; }
+
+    public Reachability TargetReachability { get; private set; } = Reachability.Unknown;
+
+    public event Action? StateChanged;
+
+    public bool IsPaused => Node.IsPaused;
+
+    // ───────────────────────── startup ─────────────────────────
+
+    public async Task StartAsync()
+    {
+        try
+        {
+            Storage.Current.CleanUpAbandoned();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Cleanup of partial files failed", e);
+        }
+
+        try
+        {
+            await Node.StartAsync();
+            Log.Info($"Listening on port {Node.Port}");
+        }
+        catch (SocketException e)
+        {
+            StartError = $"Port {ProtocolInfo.DefaultPort} is in use by another program, so this PC can't receive. Close it and restart ClickDrop.";
+            Log.Error("Couldn't start listening", e);
+        }
+
+        _hotkeys = new HotkeyManager();
+        HotkeyStatus[HotkeySend] = _hotkeys.RegisterCtrlAlt(HotkeySend, 'S', SendFromExplorer);
+        HotkeyStatus[HotkeyPause] = _hotkeys.RegisterCtrlAlt(HotkeyPause, 'X', () => _ = TogglePauseAsync());
+        HotkeyStatus[HotkeyReceived] = _hotkeys.RegisterCtrlAlt(HotkeyReceived, 'R', OpenReceivedFolder);
+        foreach ((int id, bool ok) in HotkeyStatus)
+            if (!ok) Log.Error($"Shortcut {id} is already used by another app");
+
+        _tray = new TrayIcon(this);
+        _presenceTimer.Start();
+        _ = CheckReachableAsync();
+        StateChanged?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        _presenceTimer.Stop();
+        _hotkeys?.Dispose();
+        _tray?.Dispose();
+        try { Node.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
+    }
+
+    private static FolderReceiveStorage MakeStorage(string folder) =>
+        new(folder, markFromOtherDevice: path =>
+        {
+            try { MarkOfTheWeb.Apply(path); }
+            catch (Exception e) { Log.Error("Couldn't mark a received file", e); }
+        });
+
+    // ───────────────────────── devices ─────────────────────────
+
+    /// <summary>Where Ctrl+Alt+S and drops go: the chosen device, else the one seen most recently.</summary>
+    public TrustedDevice? Target()
+    {
+        IReadOnlyList<TrustedDevice> all = Trust.All();
+        if (Settings.PreferredDevice is string pin && all.FirstOrDefault(d => d.Pin == pin) is TrustedDevice chosen) return chosen;
+        return all.OrderByDescending(d => d.LastSeen ?? d.PairedAt).FirstOrDefault();
+    }
+
+    public void SetTarget(string pin)
+    {
+        Settings.PreferredDevice = pin;
+        SaveSettings();
+        TargetReachability = Reachability.Unknown;
+        StateChanged?.Invoke();
+        _ = CheckReachableAsync();
+    }
+
+    private void RefreshDevices()
+    {
+        IReadOnlyList<TrustedDevice> all = Trust.All().OrderByDescending(d => d.PairedAt).ToList();
+        foreach (DeviceItem gone in Devices.Where(i => all.All(d => d.Pin != i.Pin)).ToList()) Devices.Remove(gone);
+        foreach (TrustedDevice d in all)
+        {
+            DeviceItem? item = Devices.FirstOrDefault(i => i.Pin == d.Pin);
+            if (item is null)
+            {
+                item = new DeviceItem(d);
+                item.AutoReceiveChanged += (i, on) => Trust.Update(i.Pin, x => x.AutoReceive = on);
+                Devices.Add(item);
+            }
+            else
+            {
+                item.Refresh(d);
+            }
+        }
+        StateChanged?.Invoke();
+    }
+
+    public void ForgetDevice(string pin)
+    {
+        if (Trust.Remove(pin))
+        {
+            foreach (TransferSnapshot s in Node.Transfers().Where(s => s.PeerPin == pin && !s.IsFinished)) Node.Cancel(s.Id);
+            if (Settings.PreferredDevice == pin) { Settings.PreferredDevice = null; SaveSettings(); }
+            Log.Info("Removed a paired device");
+            TargetReachability = Reachability.Unknown;
+            _ = CheckReachableAsync();
+        }
+    }
+
+    public async Task CheckReachableAsync()
+    {
+        TrustedDevice? target = Target();
+        if (target is null || Node.IsPaused || Interlocked.Exchange(ref _pinging, 1) == 1) return;
+        try
+        {
+            if (TargetReachability != Reachability.Reachable)
+            {
+                TargetReachability = Reachability.Checking;
+                StateChanged?.Invoke();
+            }
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            bool ok = await Task.Run(() => Node.PingAsync(target.Pin, cts.Token));
+            TargetReachability = ok ? Reachability.Reachable : Reachability.Unreachable;
+        }
+        catch (Exception)
+        {
+            TargetReachability = Reachability.Unreachable;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _pinging, 0);
+        }
+        StateChanged?.Invoke();
+    }
+
+    // ───────────────────────── sending ─────────────────────────
+
+    public void SendFromExplorer()
+    {
+        ExplorerResult selection = ExplorerSelection.Get();
+        if (selection.Files.Count > 0) SendFiles(selection.Files);
+        if (selection.Problem is not null) Capsule().ShowMessage(selection.Files.Count > 0 ? "Some files were skipped" : "Nothing to send", selection.Problem, isError: selection.Files.Count == 0);
+    }
+
+    public void SendFiles(IReadOnlyList<string> paths)
+    {
+        TrustedDevice? target = Target();
+        if (target is null)
+        {
+            Capsule().ShowMessage("No phone paired yet", "Pair your phone first: it only takes a scan.", isError: true);
+            ShowPairing();
+            return;
+        }
+        if (Node.IsPaused)
+        {
+            Capsule().ShowMessage("ClickDrop is paused", "Press Ctrl+Alt+X to resume, then send again.", isError: true);
+            return;
+        }
+
+        var files = new List<OutgoingFile>();
+        var skipped = new List<string>();
+        foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (Directory.Exists(path)) { skipped.Add(Path.GetFileName(path) + " (folder)"); continue; }
+                files.Add(OutgoingFile.FromPath(path));
+            }
+            catch (Exception)
+            {
+                skipped.Add(Path.GetFileName(path));
+            }
+        }
+        if (files.Count == 0)
+        {
+            Capsule().ShowMessage("Nothing to send", skipped.Count > 0
+                ? "Folders can't be sent yet, and files must be on this PC. Select the files themselves."
+                : "Select one or more files first.", isError: true);
+            return;
+        }
+        try
+        {
+            Node.StartSend(target.Pin, files);
+            if (skipped.Count > 0)
+                Log.Info($"Skipped {skipped.Count} item(s) that couldn't be sent");
+        }
+        catch (ClickDropException e)
+        {
+            Capsule().ShowMessage("Couldn't send", e.Message, isError: true);
+        }
+    }
+
+    public void PickAndSend()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Send to your phone", CheckFileExists = true };
+        if (dialog.ShowDialog() == true) SendFiles(dialog.FileNames);
+    }
+
+    public void Retry(TransferItem item)
+    {
+        string? id = Node.Retry(item.Id);
+        if (id is not null) Remove(item);
+    }
+
+    public void Cancel(TransferItem item) => Node.Cancel(item.Id);
+
+    public void Remove(TransferItem item)
+    {
+        Node.Forget(item.Id);
+        _transferIndex.Remove(item.Id);
+        TransferItems.Remove(item);
+        StateChanged?.Invoke();
+    }
+
+    public void ClearFinished()
+    {
+        foreach (TransferItem item in TransferItems.Where(t => !t.IsActive).ToList()) Remove(item);
+    }
+
+    internal void OnTransferChanged(TransferSnapshot s)
+    {
+        if (!_transferIndex.TryGetValue(s.Id, out TransferItem? item))
+        {
+            item = new TransferItem(s.Id);
+            _transferIndex[s.Id] = item;
+            TransferItems.Insert(0, item);
+            while (TransferItems.Count > 50)
+            {
+                TransferItem last = TransferItems[^1];
+                if (last.IsActive) break;
+                Remove(last);
+            }
+        }
+        item.Update(s);
+        if (s.State is TransferState.Transferring or TransferState.Done) MarkReachable();
+        Capsule().ShowTransfer(item, ActiveCount());
+        if (s.IsFinished) StateChanged?.Invoke();
+    }
+
+    private void MarkReachable()
+    {
+        if (TargetReachability == Reachability.Reachable) return;
+        TargetReachability = Reachability.Reachable;
+        StateChanged?.Invoke();
+    }
+
+    public int ActiveCount() => TransferItems.Count(t => t.IsActive);
+
+    // ───────────────────────── receiving ─────────────────────────
+
+    public string SaveFolder => Storage.Current.SaveFolder;
+
+    public void ChangeSaveFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Storage.Current = MakeStorage(folder);
+        Settings.SaveFolder = folder;
+        SaveSettings();
+        StateChanged?.Invoke();
+    }
+
+    public void OpenReceivedFolder() => Shell.OpenFolder(SaveFolder);
+
+    public void OpenReviewFolder() => Shell.OpenFolder(Storage.Current.ReviewFolder);
+
+    public Task<bool> ApproveIncomingAsync(IncomingRequest request, CancellationToken ct)
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ct.Register(() => answer.TrySetResult(false));
+        _ui.BeginInvoke(() =>
+        {
+            _approvals.Enqueue((request, answer));
+            ShowNextApproval();
+        });
+        return answer.Task;
+    }
+
+    private void ShowNextApproval()
+    {
+        while (!_showingApproval && _approvals.Count > 0)
+        {
+            (IncomingRequest request, TaskCompletionSource<bool> answer) = _approvals.Dequeue();
+            if (answer.Task.IsCompleted) continue;
+            _showingApproval = true;
+            Capsule().ShowApproval(request, accepted =>
+            {
+                answer.TrySetResult(accepted);
+                _showingApproval = false;
+                ShowNextApproval();
+            }, answer.Task);
+        }
+    }
+
+    // ───────────────────────── pairing ─────────────────────────
+
+    public void ShowPairing()
+    {
+        if (Node.IsPaused)
+        {
+            Capsule().ShowMessage("ClickDrop is paused", "Resume it before pairing (Ctrl+Alt+X).", isError: true);
+            return;
+        }
+        if (_pair is null)
+        {
+            _pair = new PairWindow(this);
+            _pair.Closed += (_, _) =>
+            {
+                Node.CancelInvite();
+                _pair = null;
+            };
+            _pair.Show();
+        }
+        _pair.Activate();
+    }
+
+    public PairingInvite CreateInvite() => Node.CreateInvite(TimeSpan.FromMinutes(2));
+
+    public Task<PairingDecision?> ConfirmPairingAsync(PairingRequest request, CancellationToken ct)
+    {
+        var answer = new TaskCompletionSource<PairingDecision?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ct.Register(() => answer.TrySetResult(null));
+        _ui.BeginInvoke(() =>
+        {
+            if (_pair is null) answer.TrySetResult(null);
+            else _pair.AskToConfirm(request, answer);
+        });
+        return answer.Task;
+    }
+
+    private void OnPaired(TrustedDevice device)
+    {
+        Log.Info("Paired a new device");
+        Settings.PreferredDevice = device.Pin;
+        SaveSettings();
+        TargetReachability = Reachability.Reachable;
+        _pair?.ShowPaired(device);
+        RefreshDevices();
+    }
+
+    // ───────────────────────── pause, windows, settings ─────────────────────────
+
+    public async Task TogglePauseAsync()
+    {
+        if (Node.IsPaused)
+        {
+            try
+            {
+                await Node.ResumeAsync();
+                StartError = null;
+                Capsule().ShowMessage("ClickDrop is on", "Connections are allowed again.", isError: false);
+            }
+            catch (SocketException e)
+            {
+                Log.Error("Couldn't resume listening", e);
+                Capsule().ShowMessage("Couldn't resume", "Another program is using ClickDrop's port.", isError: true);
+            }
+            _ = CheckReachableAsync();
+        }
+        else
+        {
+            await Node.PauseAsync();
+            _pair?.Close();
+            TargetReachability = Reachability.Unknown;
+            Capsule().ShowMessage("ClickDrop paused", "All connections closed. Nothing can be sent or received until you resume (Ctrl+Alt+X).", isError: false);
+        }
+        _tray?.Refresh();
+        StateChanged?.Invoke();
+    }
+
+    public void ShowMain()
+    {
+        if (_main is null)
+        {
+            _main = new MainWindow(this);
+            _main.Closed += (_, _) => _main = null;
+            _main.Show();
+        }
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+        _ = CheckReachableAsync();
+    }
+
+    public Capsule Capsule() => _capsule ??= new Capsule(this);
+
+    public void Rename(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return;
+        if (name.Length > 40) name = name[..40];
+        Settings.DeviceName = name;
+        Node.Options.DeviceName = name;
+        SaveSettings();
+    }
+
+    public void SetStartAtSignIn(bool enabled)
+    {
+        try
+        {
+            Integration.SetStartAtSignIn(enabled);
+            Settings.StartAtSignIn = enabled;
+            SaveSettings();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Couldn't change the startup setting", e);
+        }
+    }
+
+    public void SetSendToMenu(bool enabled)
+    {
+        try
+        {
+            Integration.SetSendToMenu(enabled);
+            Settings.SendToMenu = enabled;
+            SaveSettings();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Couldn't change the Send to menu", e);
+        }
+    }
+
+    public void SaveSettings()
+    {
+        try { Settings.Save(); }
+        catch (Exception e) { Log.Error("Couldn't save settings", e); }
+    }
+
+    /// <summary>Handles arguments from the command line or a second launch ("Send to", "--show").</summary>
+    public void HandleArgs(IReadOnlyList<string> args)
+    {
+        var files = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
+        if (files.Count > 0) SendFiles(files);
+        else if (args.Contains("--pair")) ShowPairing();
+        else if (!args.Contains("--background")) ShowMain();
+    }
+
+    public void Quit()
+    {
+        Dispose();
+        Application.Current.Shutdown();
+    }
+}

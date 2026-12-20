@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ClickDrop.App.Services;
+using ClickDrop.App.Views;
+using ClickDrop.Core.Files;
+using ClickDrop.Core.Node;
+using ClickDrop.Core.Protocol;
+using ClickDrop.Core.Security;
+using ClickDrop.Core.Transfer;
+using ClickDrop.Core.Trust;
+
+namespace ClickDrop.App;
+
+/// <summary>
+/// "ClickDrop.exe --selftest &lt;folder&gt;": runs on a Windows build machine. It checks the Windows-only parts
+/// (DPAPI key storage, Windows TLS between two paired nodes, Mark of the Web, Review holding) and renders every
+/// screen to PNG in light and dark mode. Uses a throwaway data folder (CLICKDROP_HOME) and loopback only.
+/// </summary>
+public static class SelfTest
+{
+    private static readonly StringBuilder Report = new();
+    private static int _failures;
+
+    /// <summary>Call before anything else touches <see cref="AppPaths"/>: keeps all test data out of the real profile.</summary>
+    public static void Prepare(string outDir)
+    {
+        string home = Path.GetFullPath(Path.Combine(outDir, "home"));
+        if (Directory.Exists(home)) Directory.Delete(home, recursive: true);
+        Environment.SetEnvironmentVariable("CLICKDROP_HOME", home);
+    }
+
+    public static async Task<int> RunAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        string home = Environment.GetEnvironmentVariable("CLICKDROP_HOME") ?? "";
+        if (home.Length == 0 || !AppPaths.Config.StartsWith(home, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("Self-test refused: it would use your real ClickDrop data.");
+            return 2;
+        }
+        try
+        {
+            await RunEngineChecksAsync();
+        }
+        catch (Exception e)
+        {
+            Fail("engine checks crashed: " + e);
+        }
+        try
+        {
+            await RenderScreensAsync(outDir);
+        }
+        catch (Exception e)
+        {
+            Fail("rendering crashed: " + e);
+        }
+        Report.AppendLine(_failures == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failures})");
+        File.WriteAllText(Path.Combine(outDir, "selftest.txt"), Report.ToString());
+        Console.WriteLine(Report.ToString());
+        return _failures == 0 ? 0 : 1;
+    }
+
+    private static void Pass(string what) => Report.AppendLine("PASS " + what);
+
+    private static void Fail(string what)
+    {
+        _failures++;
+        Report.AppendLine("FAIL " + what);
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        if (ok) Pass(what);
+        else Fail(what);
+    }
+
+    // ───────────────────────── engine on Windows ─────────────────────────
+
+    private sealed class YesHost : INodeHost
+    {
+        public Task<PairingDecision?> ConfirmPairingAsync(PairingRequest request, CancellationToken ct) =>
+            Task.FromResult<PairingDecision?>(new PairingDecision(true));
+
+        public Task<bool> ApproveIncomingAsync(IncomingRequest request, CancellationToken ct) => Task.FromResult(true);
+    }
+
+    private static async Task RunEngineChecksAsync()
+    {
+        DeviceIdentity pc = IdentityStore.LoadOrCreate();
+        DeviceIdentity again = IdentityStore.LoadOrCreate();
+        Check(pc.Pin == again.Pin, "device key survives a reload (DPAPI)");
+        byte[] stored = File.ReadAllBytes(Path.Combine(AppPaths.Local, "identity.bin"));
+        bool readable = true;
+        try { X509CertificateLoader.LoadPkcs12(stored, null).Dispose(); } catch (CryptographicException) { readable = false; }
+        Check(!readable, "stored device key is encrypted at rest");
+
+        using DeviceIdentity phone = DeviceIdentity.FromPkcs12(DeviceIdentity.CreatePkcs12(), X509KeyStorageFlags.UserKeySet);
+        string root = Path.Combine(Path.GetTempPath(), "clickdrop-selftest-" + Guid.NewGuid().ToString("N")[..8]);
+        string pcFolder = Path.Combine(root, "pc"), phoneFolder = Path.Combine(root, "phone");
+        Directory.CreateDirectory(pcFolder);
+        Directory.CreateDirectory(phoneFolder);
+
+        await using var pcNode = new ClickDropNode(new NodeOptions { DeviceName = "Self-test PC", Port = 0, EnableDiscovery = false },
+            pc, new TrustStore(null), new FolderReceiveStorage(pcFolder, markFromOtherDevice: MarkOfTheWeb.Apply), new YesHost());
+        await using var phoneNode = new ClickDropNode(new NodeOptions
+            {
+                DeviceName = "Self-test phone", Kind = ProtocolInfo.KindAndroid, Port = 0, EnableDiscovery = false,
+                IsBlocked = FileTypes.IsAndroidInstaller,
+            },
+            phone, new TrustStore(null), new FolderReceiveStorage(phoneFolder), new YesHost());
+        await pcNode.StartAsync();
+        await phoneNode.StartAsync();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        PairingInvite invite = pcNode.CreateInvite(TimeSpan.FromMinutes(2), new[] { "127.0.0.1" });
+        TrustedDevice paired = await phoneNode.PairAsync(invite, (code, name, ct) => Task.FromResult<PairingDecision?>(new PairingDecision(true)), timeout.Token);
+        await Task.Delay(300);
+        Check(Pins.Equal(paired.Pin, pc.Pin) && pcNode.Trust.IsTrusted(phone.Pin), "pairing over Windows TLS (both sides trust each other)");
+
+        // Phone → PC: a photo and a program.
+        string photo = Path.Combine(root, "IMG_0001.jpg");
+        byte[] photoBytes = RandomNumberGenerator.GetBytes(3_000_000);
+        photoBytes[0] = 0xFF; photoBytes[1] = 0xD8; photoBytes[2] = 0xFF;
+        File.WriteAllBytes(photo, photoBytes);
+        string program = Path.Combine(root, "setup.exe");
+        byte[] programBytes = RandomNumberGenerator.GetBytes(4096);
+        programBytes[0] = (byte)'M'; programBytes[1] = (byte)'Z';
+        File.WriteAllBytes(program, programBytes);
+
+        TransferSnapshot up = await phoneNode.SendAsync(pc.Pin, new[] { OutgoingFile.FromPath(photo), OutgoingFile.FromPath(program) }, timeout.Token);
+        Check(up.State == TransferState.Done, $"phone → PC transfer finished ({up.State} {up.Error})");
+        string? receivedPhoto = Directory.GetFiles(pcFolder, "IMG_0001.jpg").FirstOrDefault();
+        Check(receivedPhoto is not null && SHA256.HashData(File.ReadAllBytes(receivedPhoto)).SequenceEqual(SHA256.HashData(photoBytes)),
+            "received photo is byte-identical");
+        Check(receivedPhoto is not null && File.ReadAllText(receivedPhoto + ":Zone.Identifier").Contains("ZoneId=3"),
+            "received file carries Mark of the Web");
+        Check(File.Exists(Path.Combine(pcFolder, FolderReceiveStorage.ReviewFolderName, "setup.exe")) && !File.Exists(Path.Combine(pcFolder, "setup.exe")),
+            "program held in Review, not saved next to photos");
+
+        // Same name again: never overwrite.
+        TransferSnapshot again2 = await phoneNode.SendAsync(pc.Pin, new[] { OutgoingFile.FromPath(photo) }, timeout.Token);
+        Check(again2.State == TransferState.Done && File.Exists(Path.Combine(pcFolder, "IMG_0001 (1).jpg")), "existing file kept, copy numbered");
+
+        // PC → phone: a 20 MB video.
+        string video = Path.Combine(root, "clip.mp4");
+        byte[] videoBytes = RandomNumberGenerator.GetBytes(20_000_000);
+        new byte[] { 0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p' }.CopyTo(videoBytes, 0);
+        File.WriteAllBytes(video, videoBytes);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        TransferSnapshot down = await pcNode.SendAsync(phone.Pin, new[] { OutgoingFile.FromPath(video) }, timeout.Token);
+        watch.Stop();
+        string receivedVideo = Path.Combine(phoneFolder, "clip.mp4");
+        Check(down.State == TransferState.Done && File.Exists(receivedVideo)
+              && SHA256.HashData(File.ReadAllBytes(receivedVideo)).SequenceEqual(SHA256.HashData(videoBytes)),
+            $"PC → phone 20 MB video byte-identical ({20.0 / Math.Max(watch.Elapsed.TotalSeconds, 0.001):0} MB/s over loopback)");
+
+        // An installer to the phone is refused.
+        string apk = Path.Combine(root, "app.apk");
+        File.WriteAllBytes(apk, new byte[] { (byte)'P', (byte)'K', 3, 4, 0, 0 });
+        TransferSnapshot blocked = await pcNode.SendAsync(phone.Pin, new[] { OutgoingFile.FromPath(apk) }, timeout.Token);
+        Check(blocked.State != TransferState.Done && !File.Exists(Path.Combine(phoneFolder, "app.apk")), "phone refuses app installers");
+
+        // A stranger is refused.
+        using DeviceIdentity stranger = DeviceIdentity.FromPkcs12(DeviceIdentity.CreatePkcs12(), X509KeyStorageFlags.UserKeySet);
+        var strangerTrust = new TrustStore(null);
+        strangerTrust.Upsert(new TrustedDevice
+        {
+            Pin = pc.Pin, Name = "PC", Kind = ProtocolInfo.KindWindows, Port = pcNode.Port,
+            Addresses = new List<string> { "127.0.0.1" }, PairedAt = DateTimeOffset.UtcNow,
+        });
+        await using var strangerNode = new ClickDropNode(new NodeOptions { Port = 0, EnableDiscovery = false }, stranger, strangerTrust,
+            new FolderReceiveStorage(Path.Combine(root, "stranger")), new YesHost());
+        TransferSnapshot rejected = await strangerNode.SendAsync(pc.Pin, new[] { OutgoingFile.FromPath(photo) }, timeout.Token);
+        Check(rejected.State != TransferState.Done && Directory.GetFiles(pcFolder, "IMG_0001*").Length == 2, "unknown device refused");
+
+        await pcNode.StopAsync();
+        await phoneNode.StopAsync();
+        pc.Dispose();
+        again.Dispose();
+        try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+    }
+
+    // ───────────────────────── screens ─────────────────────────
+
+    private static async Task RenderScreensAsync(string outDir)
+    {
+        var app = new AppController(Application.Current.Dispatcher);
+        app.Settings.DeviceName = "HP OMEN";
+        app.Node.Options.DeviceName = "HP OMEN";
+        var galaxy = new TrustedDevice
+        {
+            Pin = new string('a', 64), Name = "Galaxy S24", Kind = ProtocolInfo.KindAndroid, Port = 47823,
+            Addresses = new List<string> { "192.168.1.23" }, AutoReceive = true,
+            PairedAt = DateTimeOffset.UtcNow.AddDays(-3), LastSeen = DateTimeOffset.UtcNow.AddMinutes(-2),
+        };
+
+        foreach (bool dark in new[] { false, true })
+        {
+            App.ApplyTheme(dark);
+            string suffix = dark ? "dark" : "light";
+            app.Trust.Remove(galaxy.Pin);
+
+            // First run: nothing paired.
+            var empty = new MainWindow(app);
+            await Capture(empty, Path.Combine(outDir, $"01-home-empty-{suffix}.png"), dark);
+            empty.Close();
+
+            // Pairing.
+            var pair = new PairWindow(app);
+            await Capture(pair, Path.Combine(outDir, $"02-pair-scan-{suffix}.png"), dark);
+            pair.AskToConfirm(new PairingRequest("Galaxy S24", ProtocolInfo.KindAndroid, "482915", galaxy.Pin),
+                new TaskCompletionSource<PairingDecision?>());
+            await Capture(pair, Path.Combine(outDir, $"03-pair-confirm-{suffix}.png"), dark);
+            pair.ShowPaired(galaxy);
+            await Capture(pair, Path.Combine(outDir, $"04-pair-done-{suffix}.png"), dark);
+            pair.Close();
+
+            // Paired, with transfers.
+            app.Trust.Upsert(galaxy);
+            if (app.TransferItems.Count == 0) SeedTransfers(app, galaxy);
+            await Idle();
+            var main = new MainWindow(app);
+            await Capture(main, Path.Combine(outDir, $"05-home-{suffix}.png"), dark);
+            main.SelectTab(1);
+            await Capture(main, Path.Combine(outDir, $"06-devices-{suffix}.png"), dark);
+            main.SelectTab(2);
+            await Capture(main, Path.Combine(outDir, $"07-settings-{suffix}.png"), dark);
+            main.Close();
+
+            // Capsule: sending, then an approval request.
+            Capsule capsule = app.Capsule();
+            TransferItem sending = app.TransferItems.First(t => t.IsActive);
+            capsule.ShowTransfer(sending, 1);
+            await Capture(capsule, Path.Combine(outDir, $"08-capsule-sending-{suffix}.png"), dark, desktop: true);
+            var answer = new TaskCompletionSource<bool>();
+            capsule.ShowApproval(new IncomingRequest(galaxy, new[]
+                {
+                    new OfferedFile { Name = "IMG_2041.HEIC", Size = 3_400_000 },
+                    new OfferedFile { Name = "IMG_2042.HEIC", Size = 3_100_000 },
+                    new OfferedFile { Name = "Notes.pdf", Size = 820_000 },
+                }, 7_320_000, false), _ => { }, answer.Task);
+            await Capture(capsule, Path.Combine(outDir, $"09-capsule-approval-{suffix}.png"), dark, desktop: true);
+            answer.TrySetResult(false);
+            await Idle();
+            capsule.Hide();
+        }
+        Pass("all screens rendered");
+    }
+
+    private static void SeedTransfers(AppController app, TrustedDevice galaxy)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        FileSnapshot F(string name, long size, long done, FileState state, bool held = false, string? path = null) =>
+            new(name, size, done, state, null, path, held, held ? "Program" : null, null);
+
+        app.OnTransferChanged(new TransferSnapshot("t1", TransferDirection.Incoming, galaxy.Pin, galaxy.Name, now.AddMinutes(-40),
+            TransferState.Done, null, 9_800_000, 9_800_000, 0,
+            new[] { F("IMG_2038.jpg", 3_200_000, 3_200_000, FileState.Done, path: @"C:\x\IMG_2038.jpg"),
+                    F("IMG_2039.jpg", 3_300_000, 3_300_000, FileState.Done, path: @"C:\x\IMG_2039.jpg"),
+                    F("IMG_2040.jpg", 3_300_000, 3_300_000, FileState.Done, path: @"C:\x\IMG_2040.jpg") }));
+        app.OnTransferChanged(new TransferSnapshot("t2", TransferDirection.Incoming, galaxy.Pin, galaxy.Name, now.AddMinutes(-25),
+            TransferState.Done, null, 2_400_000, 2_400_000, 0,
+            new[] { F("drivers.zip", 2_400_000, 2_400_000, FileState.Done, held: true, path: @"C:\x\Review (held)\drivers.zip") }));
+        app.OnTransferChanged(new TransferSnapshot("t3", TransferDirection.Outgoing, galaxy.Pin, galaxy.Name, now.AddMinutes(-9),
+            TransferState.Failed, "unreachable", 48_000_000, 0, 0,
+            new[] { F("Lecture 7.pdf", 48_000_000, 0, FileState.Failed) }));
+        app.OnTransferChanged(new TransferSnapshot("t4", TransferDirection.Outgoing, galaxy.Pin, galaxy.Name, now.AddSeconds(-20),
+            TransferState.Transferring, null, 2_140_000_000, 1_206_000_000, 58_400_000,
+            new[] { F("Trip to Rishikesh.mp4", 2_140_000_000, 1_206_000_000, FileState.Transferring) }));
+    }
+
+    private static async Task Idle() =>
+        await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static async Task Capture(Window window, string path, bool dark, bool desktop = false)
+    {
+        if (!window.IsVisible)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.ShowActivated = false;
+            window.Show();
+        }
+        if (!desktop)
+        {
+            window.Left = -30000;
+            window.Top = -30000;
+        }
+        window.UpdateLayout();
+        await Idle();
+        await Task.Delay(400);
+        await Idle();
+
+        // The window's client area, including the capsule's shadow margin.
+        var content = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+        double w = content.ActualWidth, h = content.ActualHeight;
+        const double scale = 2;
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
+        {
+            Color background = desktop
+                ? (dark ? Color.FromRgb(0x16, 0x1A, 0x20) : Color.FromRgb(0xD9, 0xE0, 0xE8))
+                : (dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF3, 0xF3, 0xF3));
+            dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush(content)
+                {
+                    Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill,
+                }, null, new Rect(0, 0, w, h));
+        }
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(w * scale), (int)Math.Ceiling(h * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        await using (FileStream file = File.Create(path))
+        {
+            encoder.Save(file);
+        }
+        Pass("rendered " + Path.GetFileName(path));
+    }
+}
