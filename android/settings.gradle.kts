@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ClickDrop"
-include(":core")
+include(":core", ":app")

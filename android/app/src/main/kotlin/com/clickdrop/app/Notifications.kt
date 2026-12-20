@@ -1,0 +1,154 @@
+package com.clickdrop.app
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.clickdrop.core.IncomingRequest
+import com.clickdrop.core.Reasons
+import com.clickdrop.core.TransferDirection
+import com.clickdrop.core.TransferSnapshot
+import com.clickdrop.core.TransferState
+
+object Notifications {
+    const val STATUS_ID = 1
+    private const val CH_STATUS = "status"
+    private const val CH_PROGRESS = "progress"
+    private const val CH_DONE = "done"
+    private const val CH_REQUESTS = "requests"
+    private const val BRAND = 0xFF0F9F92.toInt()
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannels(listOf(
+            NotificationChannel(CH_STATUS, "Ready to receive", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Shown while ClickDrop keeps the connection to your PC ready."
+                setShowBadge(false)
+            },
+            NotificationChannel(CH_PROGRESS, "Transfers in progress", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+            NotificationChannel(CH_DONE, "Finished transfers", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_REQUESTS, "Requests to send you files", NotificationManager.IMPORTANCE_HIGH),
+        ))
+    }
+
+    private fun openApp(context: Context, tab: Int = 0): PendingIntent =
+        PendingIntent.getActivity(context, 100 + tab,
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun action(context: Context, code: Int, intent: Intent): PendingIntent =
+        PendingIntent.getBroadcast(context, code, intent.setClass(context, ActionReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun status(context: Context, text: String, paused: Boolean): Notification =
+        NotificationCompat.Builder(context, CH_STATUS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle(if (paused) "ClickDrop is paused" else "ClickDrop is ready")
+            .setContentText(text)
+            .setOngoing(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openApp(context))
+            .addAction(0, if (paused) "Resume" else "Pause",
+                action(context, 1, Intent(if (paused) ActionReceiver.RESUME else ActionReceiver.PAUSE)))
+            .build()
+
+    private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("MissingPermission")
+    private fun post(context: Context, id: Int, n: Notification) {
+        if (allowed(context)) runCatching { NotificationManagerCompat.from(context).notify(id, n) }
+    }
+
+    private fun idOf(transferId: String) = 1000 + (transferId.hashCode() and 0x3fffffff) % 100_000
+
+    fun transfer(context: Context, s: TransferSnapshot) {
+        val id = idOf(s.id)
+        val outgoing = s.direction == TransferDirection.OUTGOING
+        val first = s.files.firstOrNull()?.name ?: "Files"
+        val what = if (s.files.size <= 1) first else "$first and ${s.files.size - 1} more"
+        val nm = NotificationManagerCompat.from(context)
+        if (!s.isFinished) {
+            val pct = if (s.totalBytes > 0) (100 * s.bytesDone / s.totalBytes).toInt() else 0
+            val detail = when (s.state) {
+                TransferState.TRANSFERRING -> "${Format.bytes(s.bytesDone)} of ${Format.bytes(s.totalBytes)} · ${Format.speed(s.bytesPerSecond)}" +
+                    (s.secondsLeft?.let { " · ${Format.duration(it)} left" } ?: "")
+                TransferState.WAITING_FOR_APPROVAL -> if (outgoing) "Waiting for the PC to accept" else "Waiting for you to accept"
+                else -> "Connecting…"
+            }
+            post(context, id, NotificationCompat.Builder(context, CH_PROGRESS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(BRAND)
+                .setContentTitle(if (outgoing) "Sending to ${s.peerName}" else "Receiving from ${s.peerName}")
+                .setContentText(detail)
+                .setSubText(what)
+                .setProgress(100, pct, s.state != TransferState.TRANSFERRING)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setContentIntent(openApp(context))
+                .addAction(0, "Cancel", action(context, id, Intent(ActionReceiver.CANCEL).putExtra(ActionReceiver.EXTRA_ID, s.id)))
+                .build())
+            return
+        }
+        nm.cancel(id)
+        if (s.state == TransferState.CANCELED) return
+        val ok = s.state == TransferState.DONE
+        val held = s.files.count { it.held }
+        val title = when {
+            ok && outgoing -> "Sent to ${s.peerName}"
+            ok -> "Received ${Format.files(s.files.size)} from ${s.peerName}"
+            s.state == TransferState.PARTLY_DONE -> "Some files didn't arrive"
+            outgoing -> "Couldn't send to ${s.peerName}"
+            else -> "Couldn't receive from ${s.peerName}"
+        }
+        val text = when {
+            ok && !outgoing && held > 0 -> "In your ClickDrop Inbox. $held to check before opening."
+            ok && !outgoing -> "In your ClickDrop Inbox · checked against the original"
+            ok -> "$what · checked on the PC"
+            else -> Reasons.describe(s.error ?: s.files.firstOrNull { it.reason != null }?.reason)
+        }
+        post(context, id, NotificationCompat.Builder(context, CH_DONE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setSilent(outgoing && ok)
+            .setContentIntent(openApp(context, if (outgoing) 0 else 1))
+            .build())
+    }
+
+    fun showApproval(context: Context, id: Int, r: IncomingRequest) {
+        val first = r.files.firstOrNull()?.name ?: "Files"
+        val what = (if (r.files.size == 1) first else "$first and ${r.files.size - 1} more") + " · " + Format.bytes(r.totalBytes)
+        val text = if (r.burst) "$what\nUnusually many transfers in the last minute, so ClickDrop is asking first." else what
+        post(context, 500 + id, NotificationCompat.Builder(context, CH_REQUESTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle("${r.from.name} wants to send ${Format.files(r.files.size)}")
+            .setContentText(what)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setOngoing(true)
+            .setContentIntent(openApp(context))
+            .addAction(0, "Decline", action(context, 2000 + id, Intent(ActionReceiver.DECLINE).putExtra(ActionReceiver.EXTRA_REQUEST, id)))
+            .addAction(0, "Accept", action(context, 3000 + id, Intent(ActionReceiver.ACCEPT).putExtra(ActionReceiver.EXTRA_REQUEST, id)))
+            .build())
+    }
+
+    fun cancelApproval(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(500 + id)
+}

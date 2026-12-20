@@ -1,0 +1,156 @@
+package com.clickdrop.app.ui
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clickdrop.app.BuildConfig
+import com.clickdrop.app.ClickDropService
+import com.clickdrop.app.Engine
+import com.clickdrop.app.Format
+import com.clickdrop.core.TrustedDevice
+
+@SuppressLint("BatteryLife")
+@Composable
+fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
+    val devices by engine.devices.collectAsState()
+    val paused by engine.paused.collectAsState()
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    var autoSave by remember { mutableStateOf(engine.autoSaveMedia) }
+    var name by remember { mutableStateOf(engine.deviceName()) }
+    var removing by remember { mutableStateOf<TrustedDevice?>(null) }
+    val power = context.getSystemService(PowerManager::class.java)
+    var unrestricted by remember { mutableStateOf(power?.isIgnoringBatteryOptimizations(context.packageName) == true) }
+    val target = remember(devices) { engine.target() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+    ) {
+        LargeTitle("Settings")
+
+        SectionLabel(if (devices.size > 1) "Your PCs" else "Your PC")
+        for (d in devices) {
+            Card(Modifier.padding(bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(Icons.Laptop, 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        Secondary("Paired ${Format.ago(d.pairedAt)} · last seen ${Format.ago(d.lastSeen)}", size = 12)
+                    }
+                }
+                Hairline()
+                SwitchRow("Receive without asking",
+                    "Files from this PC go straight to your Inbox. App installers are always refused, and nothing opens by itself.",
+                    d.autoReceive) { engine.setAutoReceive(d.pin, it) }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                        color = LocalPalette.current.secondary, modifier = Modifier.weight(1f))
+                    if (devices.size > 1 && target?.pin != d.pin) QuietButton("Send here") { engine.setTarget(d.pin) }
+                    QuietButton("Remove", color = Danger) { removing = d }
+                }
+            }
+        }
+        if (devices.isEmpty()) Secondary("No PC paired.", Modifier.padding(start = 6.dp, bottom = 8.dp))
+        QuietButton(if (devices.isEmpty()) "Pair with PC" else "Pair another PC", onClick = onPair)
+
+        SectionLabel("Receiving")
+        Card {
+            SwitchRow("Save photos and videos automatically",
+                "Off: they wait in the Inbox until you save them. Files that look unusual are never saved automatically.",
+                autoSave) { autoSave = it; engine.autoSaveMedia = it }
+        }
+
+        SectionLabel("This phone")
+        Card {
+            Text("Name shown on your PC", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { engine.rename(name); focus.clearFocus() }))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("ID " + Format.shortId(engine.node.identity.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                    color = LocalPalette.current.secondary, modifier = Modifier.weight(1f))
+                QuietButton("Save name") { engine.rename(name); focus.clearFocus() }
+            }
+        }
+
+        SectionLabel("In your pocket")
+        Card {
+            Text(if (unrestricted) "Background use allowed" else "Let ClickDrop run in the background", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Secondary("So files can arrive with the screen off. On Galaxy phones also check Settings › Apps › ClickDrop › Battery › Unrestricted.", size = 13)
+            if (!unrestricted) {
+                QuietButton("Allow") {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName)))
+                    }.onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    unrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+                }
+            }
+        }
+
+        SectionLabel("Security")
+        Card {
+            Secondary("Connections are encrypted, and both devices prove who they are with keys exchanged when you paired; this phone's key stays in its secure hardware. Only your local network is used. ClickDrop can't browse, open, install or run anything on either device, and unknown devices are refused.", size = 13)
+            Row {
+                QuietButton(if (paused) "Resume connections" else "Pause all connections") {
+                    if (paused) { engine.resume(); ClickDropService.start(context) } else { engine.pause(); ClickDropService.refresh(context) }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Secondary("ClickDrop ${BuildConfig.VERSION_NAME} · local network only", Modifier.fillMaxWidth(), center = true, size = 12)
+    }
+
+    removing?.let { d ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${d.name}?") },
+            text = { Text("It won't be able to connect, send or receive until you pair again. Transfers with it stop now.") },
+            confirmButton = {
+                TextButton({
+                    engine.forget(d.pin)
+                    removing = null
+                    if (engine.trust.all().isEmpty()) ClickDropService.stop(context)
+                }) { Text("Remove", color = Danger) }
+            },
+            dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
+        )
+    }
+}

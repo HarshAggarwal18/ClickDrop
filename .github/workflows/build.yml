@@ -1,0 +1,118 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows app (tests, self-test, exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: .NET tests (pairing, transfers, policy) on Windows TLS
+        run: dotnet test windows/tests/ClickDrop.Core.Tests -c Release
+
+      - name: Kotlin core against the .NET node on Windows
+        shell: pwsh
+        run: |
+          dotnet build windows/src/ClickDrop.Cli -c Release
+          $env:CLICKDROP_DOTNET_CLI = (Resolve-Path windows/src/ClickDrop.Cli/bin/Release/net10.0/clickdrop-cli.dll).Path
+          cd android
+          ./gradlew.bat :core:test --console=plain
+
+      - name: Publish ClickDrop.exe
+        run: dotnet publish windows/src/ClickDrop.App -c Release -o out
+
+      - name: Self-test (Windows TLS, DPAPI, Mark of the Web, screens)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $PWD "selftest"
+          $p = Start-Process -FilePath out\ClickDrop.exe -ArgumentList @('--selftest', "`"$dir`"") -Wait -PassThru
+          if (Test-Path "$dir\selftest.txt") { Get-Content "$dir\selftest.txt" } else { Write-Host "No report written" }
+          exit $p.ExitCode
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClickDrop-Windows
+          path: out/ClickDrop.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: |
+            selftest/*.png
+            selftest/selftest.txt
+
+  android:
+    name: Android app (tests, apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Signing key (only if the repository has one)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CLICKDROP_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/clickdrop.jks"
+            echo "CLICKDROP_KEYSTORE=$RUNNER_TEMP/clickdrop.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        working-directory: android
+        env:
+          CLICKDROP_KEYSTORE_PASSWORD: ${{ secrets.CLICKDROP_KEYSTORE_PASSWORD }}
+          CLICKDROP_KEY_ALIAS: ${{ secrets.CLICKDROP_KEY_ALIAS }}
+          CLICKDROP_KEY_PASSWORD: ${{ secrets.CLICKDROP_KEY_PASSWORD }}
+        run: |
+          ./gradlew :core:test :app:assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk ../ClickDrop.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClickDrop-Android
+          path: ClickDrop.apk
+          if-no-files-found: error
+
+  android-device:
+    name: Android on-device test (Keystore keys + Android TLS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: android
+          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
