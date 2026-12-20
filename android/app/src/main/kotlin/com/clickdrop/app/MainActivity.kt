@@ -8,7 +8,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -27,7 +34,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.clickdrop.app.ui.ClickDropTheme
 import com.clickdrop.app.ui.HomeScreen
 import com.clickdrop.app.ui.Icons
@@ -35,7 +46,10 @@ import com.clickdrop.app.ui.InboxScreen
 import com.clickdrop.app.ui.LocalPalette
 import com.clickdrop.app.ui.PairScreen
 import com.clickdrop.app.ui.SettingsScreen
-import com.clickdrop.app.ui.Teal
+import com.clickdrop.app.ui.Danger
+import com.clickdrop.app.ui.Mascot
+import com.clickdrop.app.ui.Mood
+import com.clickdrop.app.ui.PrimaryButton
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
@@ -47,6 +61,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) runCatching { ClickDropService.send(this, uris, null) }
+    }
+
+    // The system photo picker: no storage permission needed, and only the chosen items are shared with ClickDrop.
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
         if (uris.isNotEmpty()) runCatching { ClickDropService.send(this, uris, null) }
     }
 
@@ -64,7 +83,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ClickDropTheme {
-                Root(engine, tab, { tab = it }, ::startScan, { pick.launch(arrayOf("*/*")) })
+                Root(engine, tab, { tab = it }, ::startScan, { pick.launch(arrayOf("*/*")) }, {
+                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                })
             }
         }
     }
@@ -93,7 +114,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, onPick: () -> Unit) {
+private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, onPick: () -> Unit, onPickMedia: () -> Unit) {
     val devices by engine.devices.collectAsState()
     val pairState by engine.pairState.collectAsState()
     val approval by engine.approval.collectAsState()
@@ -107,16 +128,26 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
         containerColor = p.background,
         bottomBar = {
             if (!showPair) {
-                NavigationBar(containerColor = p.card, tonalElevation = 0.dp) {
-                    val colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal,
-                        indicatorColor = p.soft, unselectedIconColor = p.secondary, unselectedTextColor = p.secondary)
-                    NavigationBarItem(tab == 0, { onTab(0) }, { Icon(Icons.Home, null, Modifier.size(22.dp)) }, label = { Text("Home") }, colors = colors)
-                    NavigationBarItem(tab == 1, { onTab(1) }, {
-                        BadgedBox(badge = { if (inbox.isNotEmpty()) Badge(containerColor = Teal) { Text(inbox.size.toString()) } }) {
-                            Icon(Icons.Inbox, null, Modifier.size(22.dp))
+                Column {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
+                    NavigationBar(containerColor = p.nav, tonalElevation = 0.dp) {
+                        val colors = NavigationBarItemDefaults.colors(selectedIconColor = p.navSelected, selectedTextColor = p.text,
+                            indicatorColor = p.navIndicator, unselectedIconColor = p.secondary, unselectedTextColor = p.secondary)
+                        val label = @Composable { text: String, selected: Boolean ->
+                            Text(text, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                         }
-                    }, label = { Text("Inbox") }, colors = colors)
-                    NavigationBarItem(tab == 2, { onTab(2) }, { Icon(Icons.Settings, null, Modifier.size(22.dp)) }, label = { Text("Settings") }, colors = colors)
+                        NavigationBarItem(tab == 0, { onTab(0) }, { Icon(Icons.Home, null, Modifier.size(22.dp)) },
+                            label = { label("Home", tab == 0) }, colors = colors)
+                        NavigationBarItem(tab == 1, { onTab(1) }, {
+                            BadgedBox(badge = {
+                                if (inbox.isNotEmpty()) Badge(containerColor = Danger, contentColor = Color.White) { Text(inbox.size.toString()) }
+                            }) {
+                                Icon(Icons.Inbox, null, Modifier.size(22.dp))
+                            }
+                        }, label = { label("Inbox", tab == 1) }, colors = colors)
+                        NavigationBarItem(tab == 2, { onTab(2) }, { Icon(Icons.Settings, null, Modifier.size(22.dp)) },
+                            label = { label("Settings", tab == 2) }, colors = colors)
+                    }
                 }
             }
         },
@@ -133,7 +164,7 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
         } else when (tab) {
             1 -> InboxScreen(engine, padding)
             2 -> SettingsScreen(engine, padding, onPair = { pairing = true })
-            else -> HomeScreen(engine, padding, onSend = onPick, onPair = { pairing = true })
+            else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onPair = { pairing = true })
         }
     }
 
@@ -142,14 +173,16 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
         val first = r.files.firstOrNull()?.name ?: "Files"
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("${r.from.name} wants to send ${Format.files(r.files.size)}") },
+            containerColor = p.card,
+            icon = { Mascot(Mood.REVIEW, 96.dp) },
+            title = { Text("${r.from.name} wants to send ${Format.files(r.files.size)}", textAlign = TextAlign.Center) },
             text = {
                 Text((if (r.files.size == 1) first else "$first and ${r.files.size - 1} more") + " · " + Format.bytes(r.totalBytes) +
-                    (if (r.burst) "\n\nUnusually many transfers in the last minute, so ClickDrop is asking first." else "") +
-                    "\n\nThey'll wait in your Inbox, unopened.")
+                    (if (r.burst) "\n\nThat's more than usual in a minute, so ClickDrop is asking first." else "") +
+                    "\n\nThey'll wait in your Inbox, unopened.", color = p.secondary)
             },
-            confirmButton = { TextButton({ engine.answer(a.id, true) }) { Text("Accept") } },
-            dismissButton = { TextButton({ engine.answer(a.id, false) }) { Text("Decline") } },
+            confirmButton = { PrimaryButton("Accept", Modifier.width(120.dp)) { engine.answer(a.id, true) } },
+            dismissButton = { TextButton({ engine.answer(a.id, false) }) { Text("Decline", color = p.text, fontWeight = FontWeight.Medium) } },
         )
     }
 }

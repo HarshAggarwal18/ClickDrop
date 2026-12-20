@@ -6,17 +6,20 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.clickdrop.app.Engine
 import com.clickdrop.app.Format
@@ -42,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(engine: Engine, padding: PaddingValues) {
     val items by engine.inboxItems.collectAsState()
@@ -50,6 +55,7 @@ fun InboxScreen(engine: Engine, padding: PaddingValues) {
     var busy by remember { mutableStateOf(false) }
     var confirmRisky by remember { mutableStateOf<Inbox.Item?>(null) }
     var confirmDelete by remember { mutableStateOf<Inbox.Item?>(null) }
+    var open by remember { mutableStateOf<Inbox.Item?>(null) }
     val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     LaunchedEffect(Unit) { engine.refreshInbox() }
@@ -86,50 +92,101 @@ fun InboxScreen(engine: Engine, padding: PaddingValues) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, padding.calculateTopPadding(), 16.dp, padding.calculateBottomPadding() + 16.dp)) {
-        item { LargeTitle("Inbox", "Files from your PC wait here. ClickDrop never opens them by itself.") }
-        val safe = items.filter { !it.flagged }
+    val p = LocalPalette.current
+    val safe = items.filter { !it.flagged }
+    val flagged = items.filter { it.flagged }
+    val media = safe.filter { it.category == FileCategory.IMAGE || it.category == FileCategory.VIDEO }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, padding.calculateTopPadding(), 16.dp, padding.calculateBottomPadding() + 20.dp)) {
+        item { LargeTitle("Inbox", "Nothing here opens by itself. You decide what goes to your Gallery.") }
+
+        if (items.isEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 36.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mascot(Mood.EMPTY, 176.dp, description = "Zippy holding an empty tray")
+                    Spacer(Modifier.height(16.dp))
+                    Text("Nothing waiting", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+                    Spacer(Modifier.height(6.dp))
+                    Secondary("Files your PC sends land here, checked and unopened.", center = true)
+                }
+            }
+        }
+
         if (safe.size > 1) {
             item {
                 Spacer(Modifier.height(8.dp))
-                PrimaryButton(if (busy) "Saving…" else "Save ${Format.files(safe.size)} to phone", enabled = !busy) { save(safe) }
+                val label = when {
+                    busy -> "Saving…"
+                    media.size == safe.size -> "Save ${safe.size} ${if (safe.all { it.category == FileCategory.IMAGE }) "photos" else "items"} to Gallery"
+                    else -> "Save ${Format.files(safe.size)} to phone"
+                }
+                PrimaryButton(label, enabled = !busy, icon = Icons.Down) { save(safe) }
             }
         }
-        if (items.isEmpty()) {
+
+        if (safe.isNotEmpty()) {
             item {
-                Spacer(Modifier.height(24.dp))
-                Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Glyph(Icons.Inbox, 64.dp)
-                    Spacer(Modifier.height(12.dp))
-                    Secondary("Nothing here. Files your PC sends will appear here, checked and unopened.", center = true)
+                SectionLabel("From your PC")
+                Group {
+                    safe.forEachIndexed { i, item ->
+                        if (i > 0) InsetDivider()
+                        ListRow(tileFor(item.category), item.name, Modifier.clickable { open = item },
+                            subtitle = { Secondary(Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13, maxLines = 1) },
+                            trailing = { Badge("Verified", p.verifiedText) })
+                    }
                 }
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
-        items(items, key = { it.file.absolutePath }) { item ->
-            Card(Modifier.padding(top = 10.dp), PaddingValues(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val icon = when {
-                        item.flagged -> Icons.Warning
-                        item.category == FileCategory.IMAGE -> Icons.Image
-                        item.category == FileCategory.VIDEO -> Icons.Video
-                        else -> Icons.Document
-                    }
-                    Glyph(icon, 40.dp, tint = if (item.flagged) Warning else null)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Secondary(Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 12)
-                        if (item.flagged) Secondary("Check before opening: ${item.reason ?: "unusual file"}", size = 12, color = Warning)
+
+        if (flagged.isNotEmpty()) {
+            item {
+                SectionLabel("Needs a look")
+                Group {
+                    flagged.forEachIndexed { i, item ->
+                        if (i > 0) InsetDivider()
+                        ListRow(tileFor(item.category, flagged = true), item.name, Modifier.clickable { open = item },
+                            subtitle = { Secondary(item.reason?.replaceFirstChar { it.uppercase() } ?: "Unusual file", size = 13, maxLines = 2) },
+                            trailing = { PillButton("Review") { open = item } })
                     }
                 }
-                Row(Modifier.padding(top = 6.dp)) {
-                    QuietButton(if (item.category == FileCategory.IMAGE || item.category == FileCategory.VIDEO) "Save to Gallery" else "Save") {
-                        if (item.flagged) confirmRisky = item else save(listOf(item))
+            }
+        }
+
+        if (items.isNotEmpty()) {
+            item {
+                Secondary("Files stay private to ClickDrop until you save or share them. No previews or thumbnails are made.",
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp), size = 13)
+            }
+        }
+    }
+
+    open?.let { item ->
+        ModalBottomSheet(onDismissRequest = { open = null }, containerColor = p.card) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Tile(tileFor(item.category, item.flagged), 48.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Secondary(Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13)
                     }
-                    QuietButton("Share") { context.startActivity(engine.inbox.shareIntent(item)) }
-                    Spacer(Modifier.weight(1f))
-                    QuietButton("Delete", color = Danger) { confirmDelete = item }
+                }
+                if (item.flagged) {
+                    Spacer(Modifier.height(14.dp))
+                    Secondary((item.reason ?: "This file is unusual.") + " Only save it if you expected it.", size = 14, color = p.amberText)
+                }
+                Spacer(Modifier.height(20.dp))
+                val isMedia = item.category == FileCategory.IMAGE || item.category == FileCategory.VIDEO
+                if (item.flagged) {
+                    SecondaryButton("Save to Downloads…") { open = null; confirmRisky = item }
+                } else {
+                    PrimaryButton(if (isMedia) "Save to Gallery" else "Save to Downloads", icon = Icons.Down) { open = null; save(listOf(item)) }
+                }
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Share…") { open = null; context.startActivity(engine.inbox.shareIntent(item)) }
+                QuietButton("Delete", Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), color = p.dangerText) {
+                    open = null
+                    confirmDelete = item
                 }
             }
         }
@@ -138,19 +195,21 @@ fun InboxScreen(engine: Engine, padding: PaddingValues) {
     confirmRisky?.let { item ->
         AlertDialog(
             onDismissRequest = { confirmRisky = null },
+            containerColor = p.card,
             title = { Text("Save this file?") },
-            text = { Text("“${item.name}” ${item.reason ?: "is unusual"}. Files like this can harm your phone if opened. It will be saved to Downloads, not the Gallery. Only open it if you expected it.") },
-            confirmButton = { TextButton({ confirmRisky = null; save(listOf(item)) }) { Text("Save to Downloads") } },
-            dismissButton = { TextButton({ confirmRisky = null }) { Text("Cancel") } },
+            text = { Text("${item.reason ?: "This file is unusual."} Files like this can harm your phone if opened. It will be saved to Downloads, not the Gallery. Only open it if you expected it.") },
+            confirmButton = { TextButton({ confirmRisky = null; save(listOf(item)) }) { Text("Save to Downloads", color = p.amberText) } },
+            dismissButton = { TextButton({ confirmRisky = null }) { Text("Cancel", color = p.text) } },
         )
     }
     confirmDelete?.let { item ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
+            containerColor = p.card,
             title = { Text("Delete “${item.name}”?") },
             text = { Text("It's removed from the Inbox. The copy on your PC isn't affected.") },
-            confirmButton = { TextButton({ engine.inbox.delete(item); engine.refreshInbox(); confirmDelete = null }) { Text("Delete", color = Danger) } },
-            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
+            confirmButton = { TextButton({ engine.inbox.delete(item); engine.refreshInbox(); confirmDelete = null }) { Text("Delete", color = p.dangerText) } },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel", color = p.text) } },
         )
     }
 }

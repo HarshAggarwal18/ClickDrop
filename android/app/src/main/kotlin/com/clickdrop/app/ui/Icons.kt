@@ -30,5 +30,8 @@ object Icons {
     val Qr = icon("qr", "M3,3h8v8H3z M5,5v4h4V5z M13,3h8v8h-8z M15,5v4h4V5z M3,13h8v8H3z M5,15v4h4v-4z M13,13h3v3h-3z M18,13h3v3h-3z M13,18h3v3h-3z M18,18h3v3h-3z")
     val Share = icon("share", "M18,16a3,3 0 0 0 -2.2,1l-7,-4a3,3 0 0 0 0,-2l7,-4a3,3 0 1 0 -1,-1.7l-7,4a3,3 0 1 0 0,5.4l7,4A3,3 0 1 0 18,16z")
     val Trash = icon("trash", "M6,7h12l-1,14H7z M9,3h6l1,2h4v2H4V5h4z")
+    val Photos = icon("photos", "M7,3h14v14H7z M9,5v8l3,-3.5l2.5,3l2,-2.5L19,13.5V5z M3,7h2v12h12v2H3z")
+    val Shield = icon("shield", "M12,2l8,3v6c0,5 -3.4,9.4 -8,11c-4.6,-1.6 -8,-6 -8,-11V5z M10.6,15.6l6,-6l-1.4,-1.4l-4.6,4.6l-2.1,-2.1l-1.4,1.4z")
+    val Pause = icon("pause", "M7,5h4v14H7z M13,5h4v14h-4z")
     val Lock = icon("lock", "M6,10V8a6,6 0 0 1 12,0v2h1v12H5V10z M8,10h8V8a4,4 0 0 0 -8,0z")
 }

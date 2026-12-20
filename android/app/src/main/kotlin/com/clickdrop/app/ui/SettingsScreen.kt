@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,7 +83,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                     Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
                         color = LocalPalette.current.secondary, modifier = Modifier.weight(1f))
                     if (devices.size > 1 && target?.pin != d.pin) QuietButton("Send here") { engine.setTarget(d.pin) }
-                    QuietButton("Remove", color = Danger) { removing = d }
+                    QuietButton("Remove", color = LocalPalette.current.dangerText) { removing = d }
                 }
             }
         }
@@ -98,9 +99,12 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
 
         SectionLabel("This phone")
         Card {
-            Text("Name shown on your PC", fontWeight = FontWeight.SemiBold)
+            Text("Name shown on your PC", fontWeight = FontWeight.Medium, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Amber, cursorColor = LocalPalette.current.text,
+                    unfocusedBorderColor = LocalPalette.current.text.copy(alpha = 0.14f)),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { engine.rename(name); focus.clearFocus() }))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -112,7 +116,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
 
         SectionLabel("In your pocket")
         Card {
-            Text(if (unrestricted) "Background use allowed" else "Let ClickDrop run in the background", fontWeight = FontWeight.SemiBold)
+            Text(if (unrestricted) "Background use allowed" else "Let ClickDrop run in the background", fontWeight = FontWeight.Medium, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
             Secondary("So files can arrive with the screen off. On Galaxy phones also check Settings › Apps › ClickDrop › Battery › Unrestricted.", size = 13)
             if (!unrestricted) {
@@ -125,7 +129,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
             }
         }
 
-        SectionLabel("Security")
+        SectionLabel("Privacy and security")
         Card {
             Secondary("Connections are encrypted, and both devices prove who they are with keys exchanged when you paired; this phone's key stays in its secure hardware. Only your local network is used. ClickDrop can't browse, open, install or run anything on either device, and unknown devices are refused.", size = 13)
             Row {
@@ -148,9 +152,10 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                     engine.forget(d.pin)
                     removing = null
                     if (engine.trust.all().isEmpty()) ClickDropService.stop(context)
-                }) { Text("Remove", color = Danger) }
+                }) { Text("Remove", color = LocalPalette.current.dangerText) }
             },
-            dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ removing = null }) { Text("Cancel", color = LocalPalette.current.text) } },
+            containerColor = LocalPalette.current.card,
         )
     }
 }

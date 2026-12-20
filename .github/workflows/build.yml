@@ -126,4 +126,22 @@ jobs:
           target: google_apis
           disable-animations: true
           working-directory: android
-          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest --console=plain
+            adb pull /data/local/tmp/screens screens
+      - name: Android screens as text (for reviewing without artifact access)
+        if: always()
+        working-directory: android
+        run: |
+          for f in screens/screens/*.png screens/*.png; do
+            [ -f "$f" ] || continue
+            b64=$(base64 -w0 "$f")
+            n=$(basename "$f")
+            for ((i=0; i<${#b64}; i+=8000)); do echo "SCREEN $n ${b64:i:8000}"; done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: android/screens
+          if-no-files-found: ignore
