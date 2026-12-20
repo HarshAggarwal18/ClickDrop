@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -199,8 +200,17 @@ public sealed class ClickDropNode : IAsyncDisposable
                 await f.WriteMessageAsync(Message.Of(MessageType.PairNo), cts.Token).ConfigureAwait(false);
                 throw new ClickDropException(Reasons.Declined, "Pairing canceled.");
             }
-            await f.WriteMessageAsync(Message.Of(MessageType.PairConfirm), cts.Token).ConfigureAwait(false);
-            Message final = await f.ReadMessageAsync(cts.Token).ConfigureAwait(false);
+            Message final;
+            try
+            {
+                await f.WriteMessageAsync(Message.Of(MessageType.PairConfirm), cts.Token).ConfigureAwait(false);
+                final = await f.ReadMessageAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or ProtocolException or RemoteErrorException)
+            {
+                // The other side refused and hung up; on Windows that can arrive as an aborted connection.
+                throw new ClickDropException(Reasons.Declined, "The other device didn't confirm the code.");
+            }
             if (final.T != MessageType.PairOk)
                 throw new ClickDropException(Reasons.Declined, "The other device didn't confirm the code.");
 

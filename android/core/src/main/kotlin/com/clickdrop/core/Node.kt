@@ -189,9 +189,14 @@ class ClickDropNode(
                 runCatching { f.writeMessage(Message.of(MessageType.PAIR_NO)) }
                 throw ClickDropException(Reasons.DECLINED, "Pairing canceled.")
             }
-            f.writeMessage(Message.of(MessageType.PAIR_CONFIRM))
-            ch.readTimeoutMs = 180_000
-            val final = f.readMessage()
+            val final = try {
+                f.writeMessage(Message.of(MessageType.PAIR_CONFIRM))
+                ch.readTimeoutMs = 180_000
+                f.readMessage()
+            } catch (e: java.io.IOException) {
+                // The other side refused and hung up before we read its answer.
+                throw ClickDropException(Reasons.DECLINED, "The PC didn't confirm the code.")
+            }
             if (final.t != MessageType.PAIR_OK) throw ClickDropException(Reasons.DECLINED, "The PC didn't confirm the code.")
             val device = TrustedDevice(
                 pin = ch.peerPin,
