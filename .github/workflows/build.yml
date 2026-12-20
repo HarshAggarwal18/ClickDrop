@@ -6,6 +6,8 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -152,6 +154,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, android, android-device]
     runs-on: ubuntu-latest
+    concurrency: release-${{ github.ref }}
     permissions:
       contents: write
     steps:
@@ -173,11 +176,17 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum ClickDrop.exe ClickDrop.apk | tee SHA256SUMS.txt
-      - name: Create the GitHub release
+      # Works both for a pushed tag and for a release published on the Releases page.
+      - name: Create or fill in the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/ClickDrop.exe dist/ClickDrop.apk dist/SHA256SUMS.txt \
-            --title "ClickDrop $GITHUB_REF_NAME" \
-            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
-            --prerelease --verify-tag
+          tag="$GITHUB_REF_NAME"
+          pre=""; case "$tag" in v0.*) pre="--prerelease" ;; esac
+          files="dist/ClickDrop.exe dist/ClickDrop.apk dist/SHA256SUMS.txt"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" $files --clobber
+            gh release edit "$tag" --title "ClickDrop $tag" --notes-file "docs/releases/$tag.md" $pre
+          else
+            gh release create "$tag" $files --title "ClickDrop $tag" --notes-file "docs/releases/$tag.md" $pre --verify-tag
+          fi

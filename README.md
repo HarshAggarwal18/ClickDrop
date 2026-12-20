@@ -73,6 +73,12 @@ Details and known limits: [docs/SECURITY.md](docs/SECURITY.md). What's next: [PR
 - `ClickDrop.exe --selftest <folder>` checks the Windows-only parts and renders every screen to PNG.
 - `./gradlew :app:connectedDebugAndroidTest` (with an emulator or phone attached) also captures every Android screen to `/data/local/tmp/screens`.
 
+## Publish a release
+
+1. Set the same version in `windows/Directory.Build.props` (`<Version>`) and `android/app/build.gradle.kts` (`versionName`, and raise `versionCode`), and write `docs/releases/vX.Y.Z.md`.
+2. On GitHub: **Releases → Draft a new release → Choose a tag**, type `vX.Y.Z`, target `main`, then **Publish release** (pushing a `vX.Y.Z` tag works too).
+3. GitHub Actions builds and tests everything, then attaches `ClickDrop.exe`, `ClickDrop.apk` and `SHA256SUMS.txt` and fills in the notes. 0.x versions are marked as pre-releases.
+
 ## Design
 
 Calm surfaces, one warm accent: amber (#FFB01F) only for the main action on a screen, cap teal only for the live "connected" dot, green only for "verified". Zippy, the mascot, appears once per screen at most, and only at moments (ready, sending, delivered, held, offline), never in lists, buttons or tabs. Small icons (tray, notifications) use a flat bolt so they stay sharp at 16 px.
