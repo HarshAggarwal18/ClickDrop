@@ -75,15 +75,17 @@ class InteropTest {
         pcOut.next("PAIRED")
         assertEquals(invite.pin, pcDevice.pin)
 
-        // Phone → PC: several photos, an empty file and an odd name.
+        // Phone → PC: several photos, an empty file and an odd name (Windows can't hold < > in a name to begin with).
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        val oddName = if (windows) "na\u202Eme1.txt" else "na\u202Eme<1>.txt"
         val out = File(phone.folder, "out")
         val photos = (1..4).map { TestSupport.randomFile(out, "IMG_20261220_00$it.jpg", 2_000_000 + it * 1000, TestSupport.JPEG) } +
-            TestSupport.randomFile(out, "empty.txt", 0) + TestSupport.randomFile(out, "na\u202Eme<1>.txt", 10)
+            TestSupport.randomFile(out, "empty.txt", 0) + TestSupport.randomFile(out, oddName, 10)
         val up = phone.node.send(pcDevice.pin, photos.map { OutgoingFile.fromFile(it) })
         assertEquals(up.error, TransferState.DONE, up.state)
         val received = (photos.indices).map { pcOut.next("RECEIVED") }
         photos.forEachIndexed { i, f -> assertEquals("copy of ${f.name}", TestSupport.sha(f), received[i].split(' ')[1]) }
-        assertTrue(File(pcSave, "name_1_.txt").exists())
+        assertTrue(File(pcSave, if (windows) "name1.txt" else "name_1_.txt").exists())
 
         // PC → phone: a video, with an app installer the phone must refuse.
         val video = TestSupport.randomFile(File(root, "pc-out"), "Trip-2026.mp4", 40_000_000, TestSupport.MP4)
