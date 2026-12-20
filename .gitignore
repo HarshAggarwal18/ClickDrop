@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+publish/
+
+# Android / Gradle
+.gradle/
+android/**/build/
+android/local.properties
+android/.kotlin/
+*.keystore
+*.jks
+!android/gradle/wrapper/gradle-wrapper.jar
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
