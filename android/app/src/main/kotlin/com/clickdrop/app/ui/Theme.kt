@@ -70,7 +70,7 @@ private val LightPalette = Palette(
     background = Color(0xFFF5F5F7), card = Color.White, raised = Color(0xFFF5F5F7), text = Ink, secondary = Color(0xFF6E6E73),
     hairline = Color(0x12000000), soft = Color(0x0D000000), track = Color(0xFFECECEE), switchOff = Color(0xFFE3E3E8),
     amberText = Color(0xFFA85B00), verifiedText = Color(0xFF18804D), dangerText = Color(0xFFC9302C),
-    nav = Color(0xF7FFFFFF), navIndicator = Color(0xFFFFF0D1), navSelected = Ink,
+    nav = Color(0xFFFFFFFF), navIndicator = Color(0xFFFFF0D1), navSelected = Ink,
     photoTint = Color(0xFFFFF4E0), photoInk = Color(0xFFA85B00), videoTint = Color(0xFFEEF2FF), videoInk = Color(0xFF2B5BD7),
     docTint = Color(0xFFEAF6EF), docInk = Color(0xFF18804D), neutralTint = Color(0xFFF2F2F4), neutralInk = Color(0xFF3A3A3C),
     warnTint = Color(0x24FFB01F),

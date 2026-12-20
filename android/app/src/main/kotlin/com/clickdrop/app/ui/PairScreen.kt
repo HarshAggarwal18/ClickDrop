@@ -1,7 +1,6 @@
 package com.clickdrop.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,9 +50,9 @@ fun PairScreen(engine: Engine, padding: PaddingValues, canClose: Boolean, onScan
                 Secondary("You do this once. After that, files go back and forth without opening anything.", center = true)
                 Spacer(Modifier.height(24.dp))
                 Card(padding = PaddingValues(18.dp)) {
-                    Step(1, "Open ClickDrop on your PC", "Choose “Pair a phone” to show a code.", filled = true)
+                    Step(1, "Open ClickDrop on your PC", "Choose “Pair a phone” to show a code.")
                     Spacer(Modifier.height(16.dp))
-                    Step(2, "Scan and compare", "Both screens show the same six digits. Confirm on each.", accent = true)
+                    Step(2, "Scan and compare", "Both screens show the same six digits. Confirm on each.")
                     Spacer(Modifier.height(16.dp))
                     Step(3, "Done for good", "They find each other on their own from now on.")
                 }
@@ -115,20 +113,11 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun Step(n: Int, title: String, detail: String, filled: Boolean = false, accent: Boolean = false) {
+private fun Step(n: Int, title: String, detail: String) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.Top) {
-        val (bg, fg) = when {
-            filled -> p.text to p.card
-            accent -> Amber to Ink
-            else -> Color.Transparent to p.text
-        }
-        Box(
-            Modifier.size(28.dp).clip(CircleShape).background(bg)
-                .then(if (!filled && !accent) Modifier.border(1.dp, p.text.copy(alpha = 0.18f), CircleShape) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(n.toString(), color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Box(Modifier.size(28.dp).clip(CircleShape).background(p.soft), contentAlignment = Alignment.Center) {
+            Text(n.toString(), color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

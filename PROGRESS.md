@@ -8,7 +8,8 @@
   - 45 .NET tests on Windows (Windows TLS): pairing, both directions, impostors, refusals, limits
   - Kotlin ↔ .NET on Windows and Linux: pairing and transfers between the two implementations
   - Windows self-test: DPAPI key, Mark of the Web, Review holding, byte-identical copies, all screens rendered
-  - Android 14 emulator: Keystore keys + Android TLS, pairing, transfers both ways, installers refused
+  - Android 14 emulator: Keystore keys + Android TLS, pairing, transfers both ways, installers refused; every screen captured in light and dark
+- [x] Design: Zippy mascot, Inter, amber accent, light and dark on both apps; photo-picker shortcut on the phone
 - [ ] **Real-device test**: pair, internet off, video PC → phone, photos phone → PC, hashes match
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 
@@ -30,5 +31,5 @@
 - Shared space for files, screenshots and links
 - Continue a browser tab
 - Direct connection without a router; more devices
-- Your own icons and visual polish
+- Mascot touches still open: Zippy on the lock-screen progress card, a sending animation in Share → ClickDrop
 - Signed builds (a signing key stored as a GitHub secret, so updates install over each other)

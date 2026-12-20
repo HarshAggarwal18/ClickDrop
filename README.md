@@ -18,7 +18,7 @@ Builds come from GitHub Actions: open the repository's **Actions** tab, pick the
 1. Unzip and run `ClickDrop.exe`. It's unsigned, so SmartScreen warns: **More info → Run anyway**.
 2. When Windows Firewall asks, allow **Private networks** only.
 3. Make sure your Wi-Fi is set to *Private*: Settings → Network & internet → Wi-Fi → (your network) → **Private network**. Do the same if you use your phone's hotspot.
-4. ClickDrop lives in the notification area (the arrow icon near the clock). Settings → turn on **Start with Windows** if you want it always ready.
+4. ClickDrop lives in the notification area (the amber bolt near the clock). Settings → turn on **Start with Windows** if you want it always ready.
 
 **Android 8 or newer (tested target: Samsung Galaxy, One UI):**
 1. Unzip, open `ClickDrop.apk`, and allow your file manager to install apps when asked.
@@ -29,7 +29,7 @@ Builds come from GitHub Actions: open the repository's **Actions** tab, pick the
 
 1. PC: right-click the ClickDrop tray icon → **Pair a phone…** A QR code appears.
 2. Phone: open ClickDrop → **Scan code**.
-3. Both screens show the same six digits. If they match, tap/click **Codes match** on both. If not, choose *They don't match*: someone else may be on your network.
+3. Both screens show the same six digits. If they match, tap/click **Codes match** on both. If not, choose *They're different*: someone else may be on your network.
 4. Leave **Receive without asking** on if you want files to arrive while your phone is in your pocket. You can change it per device later.
 
 ## First test (from the brief)
@@ -69,3 +69,10 @@ Details and known limits: [docs/SECURITY.md](docs/SECURITY.md). What's next: [PR
 - Windows app: .NET 10 SDK. `dotnet test windows/tests/ClickDrop.Core.Tests` then `dotnet publish windows/src/ClickDrop.App -c Release -o out`.
 - Android app: JDK 17+ and the Android SDK. `cd android && ./gradlew :core:test :app:assembleRelease`.
 - `ClickDrop.exe --selftest <folder>` checks the Windows-only parts and renders every screen to PNG.
+- `./gradlew :app:connectedDebugAndroidTest` (with an emulator or phone attached) also captures every Android screen to `/data/local/tmp/screens`.
+
+## Design
+
+Calm surfaces, one warm accent: amber (#FFB01F) only for the main action on a screen, cap teal only for the live "connected" dot, green only for "verified". Zippy, the mascot, appears once per screen at most, and only at moments (ready, sending, delivered, held, offline), never in lists, buttons or tabs. Small icons (tray, notifications) use a flat bolt so they stay sharp at 16 px.
+
+Fonts: [Inter](https://github.com/rsms/inter) by The Inter Project Authors, bundled under the SIL Open Font License 1.1 (`windows/src/ClickDrop.App/Assets/Fonts/OFL.txt`, `android/app/src/main/assets/licenses/Inter-OFL.txt`).

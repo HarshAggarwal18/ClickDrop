@@ -68,6 +68,9 @@ class Engine(private val context: Context) : NodeHost {
     val transfers: StateFlow<List<TransferSnapshot>> = _transfers
     private val _devices = MutableStateFlow(trust.all())
     val devices: StateFlow<List<TrustedDevice>> = _devices
+    /** True while ClickDrop is on screen: its own dialog asks, so the notification stays quiet. */
+    @Volatile var uiVisible = false
+
     private val _approval = MutableStateFlow<PendingApproval?>(null)
     val approval: StateFlow<PendingApproval?> = _approval
     private val _pair = MutableStateFlow<PairState>(PairState.Idle)
@@ -266,7 +269,7 @@ class Engine(private val context: Context) : NodeHost {
         answers[id] = answer
         cancel.onCancel { answer.complete(false) }
         _approval.value = PendingApproval(id, request)
-        Notifications.showApproval(context, id, request)
+        Notifications.showApproval(context, id, request, quiet = uiVisible)
         return try {
             answer.get(node.options.approvalTimeoutMs + 5_000, TimeUnit.MILLISECONDS)
         } catch (_: Exception) {

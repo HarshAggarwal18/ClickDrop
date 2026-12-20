@@ -77,7 +77,7 @@
         <!-- Step 3: waiting / done / failed -->
         <StackPanel x:Name="ResultStep" Visibility="Collapsed" VerticalAlignment="Center">
             <Grid Width="200" Height="200" HorizontalAlignment="Center">
-                <Ellipse Width="104" Height="16" VerticalAlignment="Bottom">
+                <Ellipse Width="104" Height="16" VerticalAlignment="Bottom" Margin="0,0,0,18">
                     <Ellipse.Fill>
                         <RadialGradientBrush>
                             <GradientStop Color="#2E000000" Offset="0" />

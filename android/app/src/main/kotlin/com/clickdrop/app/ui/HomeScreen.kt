@@ -77,7 +77,7 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
             val hero = when {
                 target == null -> Hero(Mood.WAVE, "Pair with your PC", "Scan one code shown by ClickDrop on your PC. You only do this once.", null)
                 paused -> Hero(Mood.SLEEP, "ClickDrop is paused", "Nothing can connect, send or receive until you resume.", Triple(Amber, "Paused", false))
-                reach == Reach.REACHABLE -> Hero(Mood.HERO, "${target.name} is ready", arrival(target.autoReceive), Triple(CapTeal, "Connected on your network", true))
+                reach == Reach.REACHABLE -> Hero(Mood.HERO, "${target.name} is ready", arrival(target.autoReceive), Triple(CapTeal, "Connected · Encrypted", true))
                 reach == Reach.UNREACHABLE -> Hero(Mood.OFFLINE, "Can't reach ${target.name}",
                     "Check that both are on the same Wi-Fi or hotspot, and that ClickDrop is running on the PC.", Triple(Amber, "Not reachable", false))
                 reach == Reach.CHECKING -> Hero(Mood.SEARCH, "Looking for ${target.name}…", arrival(target.autoReceive), Triple(p.secondary, "Checking", false))
@@ -135,7 +135,7 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
 }
 
 private fun arrival(autoReceive: Boolean) =
-    if (autoReceive) "Its files arrive without asking · Encrypted" else "You approve its files first · Encrypted"
+    if (autoReceive) "Its files arrive without asking" else "You approve its files first"
 
 @Composable
 private fun TransferRow(s: TransferSnapshot, engine: Engine) {

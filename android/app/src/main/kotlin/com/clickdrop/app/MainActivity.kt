@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clickdrop.app.ui.ClickDropTheme
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        tab = intent.getIntExtra(EXTRA_TAB, 0)
+        tab = savedInstanceState?.getInt(EXTRA_TAB) ?: intent.getIntExtra(EXTRA_TAB, 0)
         val engine = engine
         if (engine.trust.all().isNotEmpty()) ClickDropService.start(this)
         if (Build.VERSION.SDK_INT >= 33 && !engine.askedForNotifications) {
@@ -93,6 +95,21 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         tab = intent.getIntExtra(EXTRA_TAB, tab)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(EXTRA_TAB, tab)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        engine.uiVisible = true
+    }
+
+    override fun onStop() {
+        engine.uiVisible = false
+        super.onStop()
     }
 
     override fun onResume() {
@@ -173,6 +190,8 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
         val first = r.files.firstOrNull()?.name ?: "Files"
         AlertDialog(
             onDismissRequest = {},
+            modifier = Modifier.padding(horizontal = 28.dp),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             containerColor = p.card,
             icon = { Mascot(Mood.REVIEW, 96.dp) },
             title = { Text("${r.from.name} wants to send ${Format.files(r.files.size)}", textAlign = TextAlign.Center) },

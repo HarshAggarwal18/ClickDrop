@@ -208,7 +208,7 @@ public sealed class TransferItem : Observable
         (Badge, Tone, Detail) = s.State switch
         {
             TransferState.Done when held > 0 => (held == count ? "Held for review" : $"{held} held for review", "warn",
-                $"{total} · {when} · open them from the Review folder when you're sure"),
+                $"{total} · {when} · waiting in Review, unopened"),
             TransferState.Done => ("Verified", "ok", $"{total} · {when}" + (count > 1 ? $" · {Format.FileCount(count)}" : "")),
             TransferState.PartlyDone => (outgoing ? "Partly sent" : "Partly received", "warn", Status),
             TransferState.Canceled => ("Canceled", "muted", $"{Format.FileCount(count)} · {when}"),

@@ -131,7 +131,7 @@ object Notifications {
             .build())
     }
 
-    fun showApproval(context: Context, id: Int, r: IncomingRequest) {
+    fun showApproval(context: Context, id: Int, r: IncomingRequest, quiet: Boolean = false) {
         val first = r.files.firstOrNull()?.name ?: "Files"
         val what = (if (r.files.size == 1) first else "$first and ${r.files.size - 1} more") + " · " + Format.bytes(r.totalBytes)
         val text = if (r.burst) "$what\nUnusually many transfers in the last minute, so ClickDrop is asking first." else what
@@ -144,6 +144,7 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setOngoing(true)
+            .setSilent(quiet)
             .setContentIntent(openApp(context))
             .addAction(0, "Decline", action(context, 2000 + id, Intent(ActionReceiver.DECLINE).putExtra(ActionReceiver.EXTRA_REQUEST, id)))
             .addAction(0, "Accept", action(context, 3000 + id, Intent(ActionReceiver.ACCEPT).putExtra(ActionReceiver.EXTRA_REQUEST, id)))

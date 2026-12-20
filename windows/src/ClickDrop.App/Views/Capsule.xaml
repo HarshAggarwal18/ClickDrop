@@ -75,6 +75,7 @@
                     <TextBlock x:Name="TitleGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="#3DD68C"
                                Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" Text="&#xE73E;" />
                     <TextBlock x:Name="TitleText" Foreground="#F5F5F7" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap" MaxHeight="40"
                                Typography.NumeralAlignment="Tabular" />
                 </DockPanel>
                 <TextBlock x:Name="DetailText" Foreground="#A1A1A6" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap" MaxHeight="54"

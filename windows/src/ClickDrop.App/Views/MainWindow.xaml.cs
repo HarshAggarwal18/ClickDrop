@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         TransferList.ItemsSource = _app.TransferItems;
         DeviceList.ItemsSource = _app.Devices;
         NameBox.Text = _app.Settings.DeviceName;
-        ThisId.Text = "This PC's ID: " + Format.ShortId(_app.Identity.Pin);
+        ThisId.Text = Format.ShortId(_app.Identity.Pin);
         StartupSwitch.IsChecked = _app.Settings.StartAtSignIn;
         SendToSwitch.IsChecked = _app.Settings.SendToMenu;
         string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";

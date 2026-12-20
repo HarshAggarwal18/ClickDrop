@@ -98,7 +98,7 @@
                     </StackPanel>
 
                     <Grid Grid.Column="1" Width="210" Height="210" VerticalAlignment="Center">
-                        <Ellipse Width="110" Height="18" VerticalAlignment="Bottom" Margin="0,0,0,2">
+                        <Ellipse Width="110" Height="18" VerticalAlignment="Bottom" Margin="0,0,0,20">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
                                     <GradientStop Color="#2E000000" Offset="0" />
@@ -182,21 +182,21 @@
                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <StackPanel x:Name="BadgePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <StackPanel x:Name="BadgePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                                             <TextBlock x:Name="BadgeGlyph" FontFamily="{StaticResource IconFont}" FontSize="11" VerticalAlignment="Center"
                                                        Margin="0,0,5,0" Foreground="{DynamicResource SubtleTextBrush}" />
                                             <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontSize="12" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Button Content="Show in folder" Style="{StaticResource RowButton}" Click="OnShow"
-                                                Visibility="{Binding CanShow, Converter={StaticResource Visible}}" Margin="0,0,6,0" />
+                                                Visibility="{Binding CanShow, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
                                         <Button Content="Review" Style="{StaticResource RowButton}" Click="OnReview"
                                                 ToolTip="Open the Review folder. Held files stay unopened until you decide."
-                                                Visibility="{Binding CanReview, Converter={StaticResource Visible}}" Margin="0,0,6,0" />
+                                                Visibility="{Binding CanReview, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
                                         <Button Content="Try again" Style="{StaticResource RowButton}" Click="OnRetry"
-                                                Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="0,0,6,0" />
+                                                Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
                                         <Button Content="&#xE711;" ToolTip="Cancel" AutomationProperties.Name="Cancel" Style="{StaticResource IconButton}"
-                                                Click="OnCancel" Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" />
+                                                Click="OnCancel" Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
                                     </StackPanel>
                                 </Grid>
                             </Border>

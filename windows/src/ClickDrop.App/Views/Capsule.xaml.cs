@@ -125,7 +125,7 @@ public partial class Capsule : Window
         Pill.BorderBrush = new SolidColorBrush(Color.FromArgb(0x5C, 0xFF, 0xB0, 0x1F));
         string first = request.Files.FirstOrDefault()?.Name ?? "Files";
         int n = request.Files.Count;
-        TitleText.Text = $"{request.From.Name} wants to send {Format.FileCount(n)}";
+        TitleText.Text = $"{Format.FileCount(n)} from {request.From.Name}";
         DetailText.Text = (n == 1 ? first : $"{first} and {n - 1} more") + " · " + Format.Bytes(request.TotalBytes)
             + (request.Burst ? "\nThat's more than usual in a minute, so ClickDrop is asking first." : "");
         SetRing(null);
