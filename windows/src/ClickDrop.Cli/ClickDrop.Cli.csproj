@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>clickdrop-cli</AssemblyName>
+    <RootNamespace>ClickDrop.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ClickDrop.Core\ClickDrop.Core.csproj" />
+  </ItemGroup>
+</Project>
