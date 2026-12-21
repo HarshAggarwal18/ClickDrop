@@ -70,7 +70,7 @@ public partial class FilesPage : UserControl
     private async System.Threading.Tasks.Task LoadAsync()
     {
         TrustedDevice? phone = _phonePin is null ? null : _app.Trust.Find(_phonePin);
-        PhoneLabel.Text = phone is null ? "Your phone" : phone.Name;
+        PhoneLabel.Text = "Browse your phone";
         UpButton.IsEnabled = _path.Length > 0;
         Crumbs.Text = (phone?.Name ?? "Phone") + string.Concat(_path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(p => "  ›  " + p));
         if (phone is null)

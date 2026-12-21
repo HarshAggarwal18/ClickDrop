@@ -15,19 +15,34 @@
 - [ ] **Real-device test**: pair, internet off, video PC → phone, photos phone → PC, hashes match
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 
-## Version 2: copy here, paste there
-- [ ] Ctrl+Alt+V pastes the latest text/link/image shared from the phone (expires after 2 min, never an older item)
-- [ ] Phone: Share text → ClickDrop and a quick tile; Ctrl+Alt+C sends the PC clipboard to the phone
+## Version 2: copy here, paste there (v0.2.0)
+- [x] Ctrl+Alt+V pastes the latest text, link or image shared from the phone; expired or nothing shared → it says so, never an older item
+- [x] Phone: Share → ClickDrop for text, "Send to PC" in the text menu, Quick Settings tile, "Send copied" on Home; Ctrl+Alt+C sends the PC clipboard to the phone (Copy in the notification)
+- [x] Links pop up on the other device with Open (http links marked "Not secure", look-alike addresses shown as xn--)
 - [x] Changeable shortcuts (Settings → Shortcuts → Change; clash check, "pick a free one", turn off, default)
-- [ ] Clipboard history off by default; skip passwords and other sensitive content
-- [ ] Clipboard stays fast during big transfers (separate connection)
+- [x] History off by default (memory only); items marked private by their app (passwords, one-time codes) are never sent
+- [x] Guard before pasting several lines into a terminal
+- [x] Copied items use their own short connection, so they stay fast during big transfers
+- [ ] **Real-device test**: paste a link on the PC while a 2 GB video is moving
 
-## Version 3: daily use
+## Version 3: daily use (v0.2.0 part)
+- [x] Recovery steps in every error (moved file, no access, no space, connection dropped)
+- [x] Check connection: network, same subnet, Windows "Public" network, encrypted ping, with a hotspot suggestion
+- [x] Send whole folders (subfolders kept; a second folder of the same name is never merged)
+- [x] Full transfer history with search (on by default, can be turned off and cleared)
+- [x] Gaming mode (quiet pop-ups in full-screen games) and a speed limit
 - [ ] Resume interrupted transfers without duplicates
 - [ ] Queue for an offline device, cancel before delivery
-- [ ] Clear recovery steps for low storage, lost file access, unreachable device
-- [ ] Battery-friendly vs instant mode; reachability indicator refinements
+- [ ] Battery-friendly vs instant mode
 - [ ] Daily-use test: 2 GB video with the screen off, paste a link mid-transfer, Wi-Fi drop and resume
+
+## File browsing (v0.2.0, off by default)
+- [x] Read-only browsing both ways: list folders and copy a file; no write, rename, delete, upload or run
+- [x] Turning it on needs your browsing password (only a salted PBKDF2 hash is stored, encrypted with DPAPI / Android Keystore; 5 wrong tries = 15-minute lock) plus Windows Hello or the phone's fingerprint / screen lock
+- [x] Off after every restart; switches itself off after 5–60 min, when the device locks / sleeps / the phone screen turns off, and after unusual use (200 files, 20 GB or 300 requests a minute)
+- [x] PC: chosen folders, or your user folders and other drives (never the Windows drive, app data, hidden/system files or key files). Phone: only folders you pick (no all-files permission)
+- [x] Banner and ongoing notification while on; every folder opened and file copied is listed
+- [ ] **Real-device test**: browse the Galaxy from the PC and the PC from the Galaxy; lock each device and check browsing stops
 
 ## Later
 - Photo or document scan requested from the PC (confirmed on the phone)

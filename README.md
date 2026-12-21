@@ -2,7 +2,7 @@
 
 Pair your Android phone and Windows PC once, then move files between them over your own network: no account, no cloud, no internet.
 
-**Version 1 (this build):** send files both ways, in original quality, encrypted, with nothing ever opened automatically.
+**This build (0.2):** send files and whole folders both ways in original quality; copy on one device and paste on the other; links pop up with Open; read-only file browsing behind a password (off by default); history, connection check and gaming mode. Encrypted, and nothing ever opens automatically.
 
 | On the PC | On the phone |
 |---|---|
@@ -45,11 +45,25 @@ Newer, untagged builds are in the **Actions** tab: open the latest green **Build
    ```
    The two hashes must be the same.
 
+## Copy here, paste there
+
+- **Phone → PC:** copy something on the phone, then tap **Send copied** on ClickDrop's Home, the **Send copied** Quick Settings tile, or **Share → ClickDrop** / **Send to PC** in the text menu. On the PC, press **Ctrl + Alt + V** in any app. Items expire after 2 minutes (change it in Settings); after that, Ctrl + Alt + V says so instead of pasting something old.
+- **PC → phone:** copy as usual, press **Ctrl + Alt + C**. The phone shows a notification with **Copy** (and **Open** for links).
+- Text, links, code and images. Items their app marks as private (passwords, one-time codes) are never sent. Your normal Ctrl + C and Ctrl + V don't change.
+
+## Browse files (off until you turn it on)
+
+- **PC → phone:** on the phone, Settings → **Let your PC browse** → add folders → **Turn on…** (password, then fingerprint or screen lock). On the PC, open **Files** and download what you need.
+- **Phone → PC:** on the PC, **Files** → **Let your phone browse this PC** → add folders → **Turn on…** (password, then Windows Hello). On the phone, tap **Browse** on Home.
+- Read-only both ways. It switches itself off after the time you choose, and when the browsed device locks (the phone: when its screen turns off). See [docs/SECURITY.md](docs/SECURITY.md#file-browsing-off-by-default) for the full rules and the honest limits.
+
 ## Shortcuts (PC)
 
 | Keys | Action |
 |---|---|
 | Ctrl + Alt + S | Send the files selected in File Explorer |
+| Ctrl + Alt + V | Paste the latest item shared from the phone |
+| Ctrl + Alt + C | Send this PC's clipboard to the phone |
 | Ctrl + Alt + X | Pause / resume all connections (emergency stop) |
 | Ctrl + Alt + R | Open the received-files folder |
 
@@ -61,7 +75,7 @@ Limit: ClickDrop can only detect clashes with system-wide shortcuts. A shortcut 
 
 - Each device has its own key (phone: in Android's secure hardware; PC: encrypted for your Windows account). Pairing exchanges them once, confirmed by six digits on both screens.
 - Every connection is TLS-encrypted and both sides check the other's key. Unknown devices are refused. Local network addresses only.
-- ClickDrop can only **push** files. There is no way to browse, read, open, install or run anything on the other device.
+- ClickDrop **pushes** files and copied items. Browsing the other device is off until you turn it on there with a password plus Windows Hello or the fingerprint, is read-only, and switches itself off. Nothing can be opened, installed or run on the other device.
 - Every file is verified with SHA-256 before it's kept. Existing files are never overwritten.
 - PC: received files carry Windows' "from another computer" mark; programs, scripts, archives and files whose contents don't match their name go to `Review (held)`.
 - Phone: app installers are refused; files wait unopened in a private Inbox and are never thumbnailed or auto-opened.

@@ -5,7 +5,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>ClickDrop</Company>
     <Product>ClickDrop</Product>
     <!-- Lets the Windows app compile on Linux/macOS too (CI and local checks). -->
