@@ -384,6 +384,15 @@ class ClickDropNode(
             val peer = trust.find(ch.peerPin)
             if (peer == null) { trySend(f, Message.fail(Reasons.UNKNOWN_DEVICE)); return }
             trust.recordAddress(peer.pin, ch.remote.address.hostAddress!!, hello.port ?: 0)
+            // A copied item is refused before the sender writes anything, so the refusal isn't lost to a reset.
+            if (hello.purpose == ProtocolInfo.PURPOSE_CLIP) {
+                val refusal = when {
+                    !peer.clipboard -> Reasons.CLIPBOARD_OFF
+                    isClipBurst(peer.pin) -> Reasons.TOO_MANY
+                    else -> null
+                }
+                if (refusal != null) { trySend(f, Message.fail(refusal)); return }
+            }
             f.writeMessage(hello(null))
             if (hello.purpose == ProtocolInfo.PURPOSE_SEND) receiveTransfer(ch, trust.find(peer.pin) ?: peer)
             else if (hello.purpose == ProtocolInfo.PURPOSE_CLIP) receiveClip(ch, trust.find(peer.pin) ?: peer)
@@ -656,8 +665,6 @@ class ClickDropNode(
 
     private fun receiveClip(ch: SecureChannel, peer: TrustedDevice) {
         val f = ch.frames
-        if (!peer.clipboard) { trySend(f, Message.fail(Reasons.CLIPBOARD_OFF)); return }
-        if (isClipBurst(peer.pin)) { trySend(f, Message.fail(Reasons.TOO_MANY)); return }
         val clip = f.expect(MessageType.CLIP)
         var kind = ClipKind.fromWire(clip.kind) ?: throw ProtocolException("Unknown clip kind")
         val limit = if (kind == ClipKind.IMAGE) ClipRules.MAX_IMAGE_BYTES else ClipRules.MAX_TEXT_BYTES

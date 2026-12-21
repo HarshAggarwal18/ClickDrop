@@ -125,16 +125,6 @@ public sealed partial class ClickDropNode
     private async Task ReceiveClipAsync(SecureChannel channel, TrustedDevice peer, CancellationToken runToken)
     {
         FrameStream f = channel.Frames;
-        if (!peer.Clipboard)
-        {
-            await TrySend(f, Message.Fail(Reasons.ClipboardOff)).ConfigureAwait(false);
-            return;
-        }
-        if (IsClipBurst(peer.Pin))
-        {
-            await TrySend(f, Message.Fail(Reasons.TooMany)).ConfigureAwait(false);
-            return;
-        }
         Message clip = await WithTimeout(t => f.ExpectAsync(MessageType.Clip, t), TimeSpan.FromSeconds(10), runToken).ConfigureAwait(false);
         ClipKind kind = clip.Kind switch
         {
@@ -189,6 +179,10 @@ public sealed partial class ClickDropNode
         try { ClipReceived?.Invoke(item); }
         catch (Exception) { }
     }
+
+    /// <summary>Why a copied item from this device is refused, checked before the hello reply; null when it's welcome.</summary>
+    private string? ClipRefusal(TrustedDevice peer) =>
+        !peer.Clipboard ? Reasons.ClipboardOff : IsClipBurst(peer.Pin) ? Reasons.TooMany : null;
 
     private bool IsClipBurst(string pin)
     {

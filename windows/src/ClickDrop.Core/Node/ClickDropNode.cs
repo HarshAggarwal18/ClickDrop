@@ -493,6 +493,13 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             return;
         }
         _trust.RecordAddress(peer.Pin, channel.Remote.Address.ToString(), hello.Port is > 0 and <= 65535 ? hello.Port.Value : 0);
+        // A copied item is refused before the sender writes anything, so the refusal can't be lost
+        // when the connection closes with unread data (Windows then resets it).
+        if (hello.Purpose == ProtocolInfo.PurposeClip && ClipRefusal(peer) is string refusal)
+        {
+            await TrySend(f, Message.Fail(refusal)).ConfigureAwait(false);
+            return;
+        }
         await f.WriteMessageAsync(Hello(null), runToken).ConfigureAwait(false);
 
         if (hello.Purpose == ProtocolInfo.PurposeSend)
