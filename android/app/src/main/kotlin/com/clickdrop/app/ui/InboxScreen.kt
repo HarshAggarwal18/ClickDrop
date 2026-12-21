@@ -131,7 +131,7 @@ fun InboxScreen(engine: Engine, padding: PaddingValues) {
                     safe.forEachIndexed { i, item ->
                         if (i > 0) InsetDivider()
                         ListRow(tileFor(item.category), item.name, Modifier.clickable { open = item },
-                            subtitle = { Secondary(Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13, maxLines = 1) },
+                            subtitle = { Secondary((item.folder?.let { "$it · " } ?: "") + Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13, maxLines = 1) },
                             trailing = { Badge("Verified", p.verifiedText) })
                     }
                 }
@@ -168,7 +168,7 @@ fun InboxScreen(engine: Engine, padding: PaddingValues) {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Secondary(Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13)
+                        Secondary((item.folder?.let { "In $it · " } ?: "") + Format.bytes(item.size) + " · " + Format.ago(item.modified), size = 13)
                     }
                 }
                 if (item.flagged) {

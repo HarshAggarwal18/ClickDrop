@@ -33,20 +33,36 @@ class Inbox(private val context: Context) {
         val category: FileCategory,
         val flagged: Boolean,
         val reason: String?,
+        /** For a file that arrived inside a folder: that folder, relative to the Inbox ("Trip/Day 1"). */
+        val folder: String? = null,
     )
 
+    /** Every received file, including those inside received folders. The hidden staging folder is skipped. */
     fun list(): List<Item> =
-        (folder.listFiles() ?: emptyArray()).filter { it.isFile }.sortedByDescending { it.lastModified() }.map(::describe)
+        folder.walkTopDown().onEnter { it == folder || !it.name.startsWith(".") }
+            .filter { it.isFile && !it.name.startsWith(".") }
+            .sortedByDescending { it.lastModified() }.map(::describe).toList()
 
     fun describe(file: File): Item {
         val header = ByteArray(FileTypes.SNIFF_LENGTH)
         val n = try { FileInputStream(file).use { it.read(header) }.coerceAtLeast(0) } catch (_: IOException) { 0 }
         val verdict = FileTypes.classifyForAndroid(file.name, header.copyOf(n))
-        return Item(file, file.name, file.length(), file.lastModified(), verdict.category, verdict.flagged, verdict.reason)
+        val rel = file.parentFile?.takeIf { it != folder }?.relativeTo(folder)?.invariantSeparatorsPath
+        return Item(file, file.name, file.length(), file.lastModified(), verdict.category, verdict.flagged, verdict.reason, rel)
     }
 
     fun delete(item: Item) {
         item.file.delete()
+        pruneEmptyFolders(item.file.parentFile)
+    }
+
+    /** Removes folders left empty after their files were saved or deleted, up to the Inbox itself. */
+    private fun pruneEmptyFolders(start: File?) {
+        var dir = start
+        while (dir != null && dir != folder && dir.startsWith(folder) && dir.list()?.isEmpty() == true) {
+            dir.delete()
+            dir = dir.parentFile
+        }
     }
 
     private fun mimeOf(name: String): String =
@@ -75,7 +91,7 @@ class Inbox(private val context: Context) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, item.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, safeMime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/ClickDrop")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/ClickDrop" + (item.folder?.let { "/$it" } ?: ""))
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(collection!!, values) ?: throw IOException("Couldn't create the file.")
@@ -89,14 +105,14 @@ class Inbox(private val context: Context) {
             }
         } else {
             @Suppress("DEPRECATION")
-            val target = File(Environment.getExternalStoragePublicDirectory(dir), "ClickDrop").apply { mkdirs() }
+            val target = File(Environment.getExternalStoragePublicDirectory(dir), "ClickDrop" + (item.folder?.let { "/$it" } ?: "")).apply { mkdirs() }
             val copy = File(item.file.parentFile, ".save-" + System.nanoTime())
             item.file.copyTo(copy)
             val final = FolderReceiveStorage.moveUnique(copy, target, item.name)
             MediaScannerConnection.scanFile(context, arrayOf(final.absolutePath), arrayOf(safeMime), null)
         }
-        item.file.delete()
-        return "$label › ClickDrop"
+        delete(item)
+        return "$label › ClickDrop" + (item.folder?.let { " › $it" } ?: "")
     }
 
     private fun downloads(): Uri? = if (Build.VERSION.SDK_INT >= 29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else null

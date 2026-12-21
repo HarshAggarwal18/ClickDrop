@@ -27,6 +27,19 @@ public partial class Capsule : Window
     private readonly DispatcherTimer _hideTimer;
     private string? _transferId;
     private bool _approvalVisible;
+
+    /// <summary>True while an Accept/Decline request is showing; other messages wait their turn.</summary>
+    public bool IsAsking => _approvalVisible;
+
+    /// <summary>A copied item or link that arrived while a request was showing; shown once it's answered.</summary>
+    private Action? _afterAsking;
+
+    private void ShowWaiting()
+    {
+        Action? next = _afterAsking;
+        _afterAsking = null;
+        next?.Invoke();
+    }
     private bool _shown;
 
     public Capsule(AppController app)
@@ -137,6 +150,7 @@ public partial class Capsule : Window
             _approvalVisible = false;
             decide(yes);
             if (!yes) FadeOut();
+            ShowWaiting();
         }
         AddButton("Decline", () => Answer(false));
         AddButton("Accept", () => Answer(true), primary: true);
@@ -150,6 +164,7 @@ public partial class Capsule : Window
                 _approvalVisible = false;
                 decide(false);
                 FadeOut();
+                ShowWaiting();
             }
         }), TaskScheduler.Default);
     }
@@ -157,7 +172,11 @@ public partial class Capsule : Window
     /// <summary>A short message with buttons, for copied items and links. Each button closes the capsule after its action.</summary>
     public void ShowActions(Mood mood, string title, string detail, TimeSpan? autoHide, params (string Text, Action Click, bool Primary)[] buttons)
     {
-        if (_approvalVisible) return;
+        if (_approvalVisible)
+        {
+            _afterAsking = () => ShowActions(mood, title, detail, autoHide, buttons);
+            return;
+        }
         _transferId = null;
         Buttons.Children.Clear();
         SetLook(mood, verified: false);

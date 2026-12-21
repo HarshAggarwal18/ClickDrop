@@ -36,14 +36,18 @@ public enum FileState
 /// <summary>A file this device wants to send.</summary>
 public sealed class OutgoingFile
 {
-    public OutgoingFile(string name, long size, Func<Stream> open, string? localPath = null, string? mime = null)
+    public OutgoingFile(string name, long size, Func<Stream> open, string? localPath = null, string? mime = null, string? folder = null)
     {
         Name = name;
         Size = size;
         Open = open;
         LocalPath = localPath;
         Mime = mime;
+        Folder = folder;
     }
+
+    /// <summary>For a file inside a sent folder: its folder, relative and split by "/", starting with the sent folder's name.</summary>
+    public string? Folder { get; }
 
     public string Name { get; }
 
@@ -56,7 +60,7 @@ public sealed class OutgoingFile
 
     public string? Mime { get; }
 
-    public static OutgoingFile FromPath(string path)
+    public static OutgoingFile FromPath(string path, string? folder = null)
     {
         var info = new FileInfo(path);
         return new OutgoingFile(info.Name, info.Length,
@@ -68,7 +72,38 @@ public sealed class OutgoingFile
                 BufferSize = 0,
                 Options = FileOptions.SequentialScan | FileOptions.Asynchronous,
             }),
-            localPath: path);
+            localPath: path, folder: folder);
+    }
+
+    /// <summary>
+    /// Every file in a folder and its subfolders, keeping where each sits. Links and junctions are not followed,
+    /// so a folder can't pull in files from elsewhere on the disk. Hidden and system files are left out.
+    /// </summary>
+    public static List<OutgoingFile> FromFolder(string folder, int maxFiles = 5000)
+    {
+        var list = new List<OutgoingFile>();
+        string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string top = Path.GetFileName(root);
+        if (top.Length == 0) throw new ArgumentException("A whole drive can't be sent. Choose a folder.");
+        var pending = new Stack<(string Path, string Rel)>();
+        pending.Push((root, top));
+        while (pending.Count > 0)
+        {
+            var (dir, rel) = pending.Pop();
+            var info = new DirectoryInfo(dir);
+            foreach (FileSystemInfo entry in info.EnumerateFileSystemInfos())
+            {
+                FileAttributes a = entry.Attributes;
+                if ((a & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                if (entry is DirectoryInfo sub) pending.Push((sub.FullName, rel + "/" + sub.Name));
+                else
+                {
+                    list.Add(FromPath(entry.FullName, rel));
+                    if (list.Count > maxFiles) throw new InvalidOperationException($"This folder has more than {maxFiles} files. Send smaller folders.");
+                }
+            }
+        }
+        return list;
     }
 }
 

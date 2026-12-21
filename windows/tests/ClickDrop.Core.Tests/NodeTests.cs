@@ -56,7 +56,7 @@ public sealed class NodeTests : IAsyncLifetime
         await PairAsync();
         string[] files = { MakeFile(_phone, "IMG_0001.jpg", 3_000_000), MakeFile(_phone, "empty.txt", 0), MakeFile(_phone, "notes.txt", 70_000) };
 
-        TransferSnapshot up = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, files.Select(OutgoingFile.FromPath).ToList());
+        TransferSnapshot up = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, files.Select(p => OutgoingFile.FromPath(p)).ToList());
         Assert.Equal(TransferState.Done, up.State);
         foreach (string f in files)
         {
@@ -171,6 +171,42 @@ public sealed class NodeTests : IAsyncLifetime
         Assert.True(result.Files[0].Held);
         Assert.False(File.Exists(Path.Combine(_pc.SaveFolder, "game.exe")));
         Assert.True(File.Exists(Path.Combine(_pc.SaveFolder, FolderReceiveStorage.ReviewFolderName, "game.exe")));
+    }
+
+    [Fact]
+    public async Task FoldersKeepTheirShapeAndNeverMerge()
+    {
+        await PairAsync();
+        string trip = Path.Combine(_phone.Folder, "Trip");
+        Directory.CreateDirectory(Path.Combine(trip, "Day 1", "Raw"));
+        File.WriteAllText(Path.Combine(trip, "notes.txt"), "top");
+        File.WriteAllText(Path.Combine(trip, "Day 1", "a.txt"), "a");
+        File.WriteAllText(Path.Combine(trip, "Day 1", "Raw", "b.txt"), "b");
+        var files = OutgoingFile.FromFolder(trip);
+        Assert.Equal(3, files.Count);
+
+        TransferSnapshot first = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, files);
+        Assert.Equal(TransferState.Done, first.State);
+        Assert.Equal("b", File.ReadAllText(Path.Combine(_pc.SaveFolder, "Trip", "Day 1", "Raw", "b.txt")));
+        Assert.Equal("top", File.ReadAllText(Path.Combine(_pc.SaveFolder, "Trip", "notes.txt")));
+
+        TransferSnapshot second = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, OutgoingFile.FromFolder(trip));
+        Assert.Equal(TransferState.Done, second.State);
+        Assert.True(File.Exists(Path.Combine(_pc.SaveFolder, "Trip (1)", "Day 1", "a.txt")));
+    }
+
+    [Fact]
+    public async Task AFolderNameCantEscapeTheSaveFolder()
+    {
+        await PairAsync();
+        string f = MakeFile(_phone, "evil.txt", 10);
+        var sneaky = new OutgoingFile("evil.txt", 10, () => File.OpenRead(f), folder: "../../..\\Windows/./C:");
+        TransferSnapshot result = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, new[] { sneaky });
+        Assert.Equal(TransferState.Done, result.State);
+        Assert.Equal(TransferState.Done, _pc.Node.Transfers().First(t => t.IsFinished).State);
+        string got = _pc.Node.Transfers().First(t => t.IsFinished).Files[0].SavedPath!;
+        Assert.StartsWith(Path.GetFullPath(_pc.SaveFolder) + Path.DirectorySeparatorChar, Path.GetFullPath(got));
+        Assert.Equal(Path.Combine(_pc.SaveFolder, "Windows", "C_", "evil.txt"), got);
     }
 
     [Fact]

@@ -71,6 +71,13 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) runCatching { ClickDropService.send(this, uris, null) }
     }
 
+    // A folder: only that folder and what's inside it are shared with ClickDrop, and only for this send.
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) engine.sendFolder(tree) { message ->
+            runOnUiThread { android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }
+
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +94,7 @@ class MainActivity : ComponentActivity() {
             ClickDropTheme {
                 Root(engine, tab, { tab = it }, ::startScan, { pick.launch(arrayOf("*/*")) }, {
                     pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                })
+                }, { runCatching { pickFolder.launch(null) } })
             }
         }
     }
@@ -131,7 +138,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, onPick: () -> Unit, onPickMedia: () -> Unit) {
+private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, onPick: () -> Unit, onPickMedia: () -> Unit, onPickFolder: () -> Unit) {
     val devices by engine.devices.collectAsState()
     val pairState by engine.pairState.collectAsState()
     val approval by engine.approval.collectAsState()
@@ -181,7 +188,7 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
         } else when (tab) {
             1 -> InboxScreen(engine, padding)
             2 -> SettingsScreen(engine, padding, onPair = { pairing = true })
-            else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onPair = { pairing = true })
+            else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onSendFolder = onPickFolder, onPair = { pairing = true })
         }
     }
 

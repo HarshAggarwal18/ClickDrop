@@ -18,10 +18,12 @@ class OutgoingFile(
     /** Size in bytes, or -1 when unknown. */
     val size: Long,
     val mime: String? = null,
+    /** For a file inside a sent folder: its folder, relative and split by "/", starting with the folder's name. */
+    val folder: String? = null,
     val open: () -> InputStream,
 ) {
     companion object {
-        fun fromFile(f: File) = OutgoingFile(f.name, f.length()) { FileInputStream(f) }
+        fun fromFile(f: File, folder: String? = null) = OutgoingFile(f.name, f.length(), folder = folder) { FileInputStream(f) }
     }
 }
 

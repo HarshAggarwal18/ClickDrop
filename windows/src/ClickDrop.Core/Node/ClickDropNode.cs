@@ -321,7 +321,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             {
                 T = MessageType.Offer,
                 Tid = job.Id,
-                Files = files.Select(x => new OfferedFile { Name = x.Name, Size = x.Size, Mime = x.Mime }).ToList(),
+                Files = files.Select(x => new OfferedFile { Name = x.Name, Size = x.Size, Mime = x.Mime, Dir = x.Folder }).ToList(),
             };
             await f.WriteMessageAsync(offer, ct).ConfigureAwait(false);
             job.SetState(TransferState.WaitingForApproval);
@@ -595,6 +595,17 @@ public sealed partial class ClickDropNode : IAsyncDisposable
 
         string tid = string.IsNullOrEmpty(offer.Tid) || offer.Tid.Length > 64 ? Guid.NewGuid().ToString("N") : offer.Tid;
         string[] safeNames = offered.Select(o => FileNames.Sanitize(o.Name)).ToArray();
+        // Each sent folder lands under a name of its own: a second "Trip" becomes "Trip (1)", never merged.
+        var roots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string?[] safeDirs = offered.Select(o =>
+        {
+            string? dir = FileNames.SafeFolder(o.Dir);
+            if (dir is null) return null;
+            int slash = dir.IndexOf('/');
+            string top = slash < 0 ? dir : dir[..slash];
+            if (!roots.TryGetValue(top, out string? unique)) roots[top] = unique = _storage.UniqueFolderName(top);
+            return slash < 0 ? unique : unique + dir[slash..];
+        }).ToArray();
         var job = new TransferJob("in-" + Guid.NewGuid().ToString("N"), TransferDirection.Incoming, peer.Pin, peer.Name,
             safeNames.Select((n, i) => (n, offered[i].Size < -1 ? -1 : offered[i].Size)).ToList());
         _jobs[job.Id] = job;
@@ -673,7 +684,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
                 if (m.T != MessageType.File || m.I is not int i || i < 0 || i >= offered.Count || !answers[i].Ok || done[i])
                     throw new ProtocolException("Unexpected message during transfer");
                 done[i] = true;
-                Message result = await ReceiveFileAsync(f, job, tid, i, safeNames[i], offered[i].Size, buffer, ct).ConfigureAwait(false);
+                Message result = await ReceiveFileAsync(f, job, tid, i, safeNames[i], safeDirs[i], offered[i].Size, buffer, ct).ConfigureAwait(false);
                 await f.WriteMessageAsync(result, ct).ConfigureAwait(false);
                 Publish(job);
             }
@@ -695,11 +706,11 @@ public sealed partial class ClickDropNode : IAsyncDisposable
         }
     }
 
-    private async Task<Message> ReceiveFileAsync(FrameStream f, TransferJob job, string tid, int i, string safeName,
+    private async Task<Message> ReceiveFileAsync(FrameStream f, TransferJob job, string tid, int i, string safeName, string? safeDir,
         long declaredSize, byte[] buffer, CancellationToken ct)
     {
         job.SetFile(i, s => s with { State = FileState.Transferring });
-        using IIncomingFile target = _storage.Create(tid, i, safeName, declaredSize);
+        using IIncomingFile target = _storage.Create(tid, i, safeName, declaredSize, safeDir);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] header = new byte[FileTypes.SniffLength];
         int headerLength = 0;

@@ -32,8 +32,10 @@ public sealed class SwitchableStorage : IReceiveStorage
 
     public long AvailableBytes() => _current.AvailableBytes();
 
-    public IIncomingFile Create(string transferId, int index, string safeName, long expectedSize) =>
-        _current.Create(transferId, index, safeName, expectedSize);
+    public IIncomingFile Create(string transferId, int index, string safeName, long expectedSize, string? folder = null) =>
+        _current.Create(transferId, index, safeName, expectedSize, folder);
+
+    public string UniqueFolderName(string safeName) => _current.UniqueFolderName(safeName);
 }
 
 public enum Reachability
@@ -261,8 +263,8 @@ public sealed class AppController : INodeHost, IDisposable
         {
             try
             {
-                if (Directory.Exists(path)) { skipped.Add(Path.GetFileName(path) + " (folder)"); continue; }
-                files.Add(OutgoingFile.FromPath(path));
+                if (Directory.Exists(path)) files.AddRange(OutgoingFile.FromFolder(path));
+                else files.Add(OutgoingFile.FromPath(path));
             }
             catch (Exception)
             {
@@ -272,7 +274,7 @@ public sealed class AppController : INodeHost, IDisposable
         if (files.Count == 0)
         {
             Capsule().ShowMessage("Nothing to send", skipped.Count > 0
-                ? "Folders can't be sent yet, and files must be on this PC. Select the files themselves."
+                ? "Those items aren't on this PC or can't be read. Empty folders have nothing to send."
                 : "Select one or more files first.", isError: true);
             return;
         }

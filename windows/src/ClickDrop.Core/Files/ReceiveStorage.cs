@@ -12,7 +12,11 @@ public interface IReceiveStorage
     /// <summary>Free space where incoming files are written.</summary>
     long AvailableBytes();
 
-    IIncomingFile Create(string transferId, int index, string safeName, long expectedSize);
+    /// <param name="folder">Safe relative folder ("Trip/Day 1") from <see cref="FileNames.SafeFolder"/>, or null.</param>
+    IIncomingFile Create(string transferId, int index, string safeName, long expectedSize, string? folder = null);
+
+    /// <summary>A name for a received folder that doesn't clash with one already there: "Trip", else "Trip (1)", …</summary>
+    string UniqueFolderName(string safeName);
 }
 
 public interface IIncomingFile : IDisposable
@@ -83,7 +87,18 @@ public sealed class FolderReceiveStorage : IReceiveStorage
         }
     }
 
-    public IIncomingFile Create(string transferId, int index, string safeName, long expectedSize)
+    public string UniqueFolderName(string safeName)
+    {
+        for (int n = 0; n < 10_000; n++)
+        {
+            string candidate = n == 0 ? safeName : $"{safeName} ({n})";
+            string path = Path.Combine(SaveFolder, candidate);
+            if (!Directory.Exists(path) && !File.Exists(path) && !Directory.Exists(Path.Combine(ReviewFolder, candidate))) return candidate;
+        }
+        return safeName + " " + Guid.NewGuid().ToString("N")[..6];
+    }
+
+    public IIncomingFile Create(string transferId, int index, string safeName, long expectedSize, string? folder = null)
     {
         DirectoryInfo staging = Directory.CreateDirectory(StagingFolder);
         try
@@ -105,7 +120,17 @@ public sealed class FolderReceiveStorage : IReceiveStorage
         };
         if (expectedSize > 0) options.PreallocationSize = expectedSize;
         var stream = new FileStream(partPath, options);
-        return new IncomingFile(this, stream, partPath, safeName);
+        return new IncomingFile(this, stream, partPath, safeName, folder);
+    }
+
+    /// <summary>The folder inside <paramref name="baseFolder"/>; refuses anything that would end up outside it.</summary>
+    private static string Inside(string baseFolder, string? relative)
+    {
+        if (string.IsNullOrEmpty(relative)) return baseFolder;
+        string full = Path.GetFullPath(Path.Combine(baseFolder, relative.Replace('/', Path.DirectorySeparatorChar)));
+        string root = Path.GetFullPath(baseFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("A folder name tried to leave the save folder.");
+        return full;
     }
 
     private sealed class IncomingFile : IIncomingFile
@@ -113,14 +138,16 @@ public sealed class FolderReceiveStorage : IReceiveStorage
         private readonly FolderReceiveStorage _owner;
         private readonly string _partPath;
         private readonly string _name;
+        private readonly string? _folder;
         private bool _finished;
 
-        public IncomingFile(FolderReceiveStorage owner, FileStream stream, string partPath, string name)
+        public IncomingFile(FolderReceiveStorage owner, FileStream stream, string partPath, string name, string? folder)
         {
             _owner = owner;
             Stream = stream;
             _partPath = partPath;
             _name = name;
+            _folder = folder;
         }
 
         public Stream Stream { get; }
@@ -138,7 +165,7 @@ public sealed class FolderReceiveStorage : IReceiveStorage
             {
                 // Mark of the Web can't be written on FAT/exFAT drives; the file is still checked and held as usual.
             }
-            string folder = verdict.Hold ? _owner.ReviewFolder : _owner.SaveFolder;
+            string folder = Inside(verdict.Hold ? _owner.ReviewFolder : _owner.SaveFolder, _folder);
             Directory.CreateDirectory(folder);
             string final = MoveUnique(_partPath, folder, _name);
             _finished = true;

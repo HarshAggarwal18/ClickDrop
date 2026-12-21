@@ -277,7 +277,7 @@ class ClickDropNode(
             f.writeMessage(hello(ProtocolInfo.PURPOSE_SEND))
             f.expect(MessageType.HELLO)
 
-            f.writeMessage(Message(t = MessageType.OFFER, tid = job.id, files = files.map { OfferedFile(it.name, it.size, it.mime) }))
+            f.writeMessage(Message(t = MessageType.OFFER, tid = job.id, files = files.map { OfferedFile(it.name, it.size, it.mime, it.folder) }))
             job.setState(TransferState.WAITING_FOR_APPROVAL)
             publish(job)
             channel.readTimeoutMs = (options.approvalTimeoutMs + 30_000).toInt()
@@ -446,6 +446,15 @@ class ClickDropNode(
         }
         val tid = offer.tid?.takeIf { it.isNotEmpty() && it.length <= 64 } ?: TransferJob.newId()
         val safeNames = offered.map { FileNames.sanitize(it.name) }
+        // Each sent folder lands under a name of its own: a second "Trip" becomes "Trip (1)", never merged.
+        val roots = HashMap<String, String>()
+        val safeDirs = offered.map { o ->
+            FileNames.safeFolder(o.dir)?.let { dir ->
+                val top = dir.substringBefore('/')
+                val unique = roots.getOrPut(top.lowercase()) { storage.uniqueFolderName(top) }
+                if ('/' in dir) unique + "/" + dir.substringAfter('/') else unique
+            }
+        }
         val job = TransferJob("in-" + TransferJob.newId(), TransferDirection.INCOMING, peer.pin, peer.name,
             safeNames.mapIndexed { i, n -> n to maxOf(offered[i].size, -1L) })
         jobs[job.id] = job
@@ -501,7 +510,7 @@ class ClickDropNode(
                     throw ProtocolException("Unexpected message during transfer")
                 }
                 done[i] = true
-                val result = receiveFile(f, job, tid, i, safeNames[i], offered[i].size, buffer)
+                val result = receiveFile(f, job, tid, i, safeNames[i], safeDirs[i], offered[i].size, buffer)
                 f.writeMessage(result)
                 publish(job)
             }
@@ -514,9 +523,9 @@ class ClickDropNode(
         }
     }
 
-    private fun receiveFile(f: FrameStream, job: TransferJob, tid: String, i: Int, safeName: String, declaredSize: Long, buffer: ByteArray): Message {
+    private fun receiveFile(f: FrameStream, job: TransferJob, tid: String, i: Int, safeName: String, safeDir: String?, declaredSize: Long, buffer: ByteArray): Message {
         job.setFile(i) { it.copy(state = FileState.TRANSFERRING) }
-        val target = storage.create(tid, i, safeName, declaredSize)
+        val target = storage.create(tid, i, safeName, declaredSize, safeDir)
         var committed = false
         try {
             val digest = MessageDigest.getInstance("SHA-256")

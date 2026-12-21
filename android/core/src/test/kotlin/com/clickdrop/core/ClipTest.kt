@@ -69,7 +69,7 @@ class ClipTest {
     }
 }
 
-private fun waitUntil(condition: () -> Boolean) {
+internal fun waitUntil(condition: () -> Boolean) {
     repeat(500) { if (condition()) return; Thread.sleep(20) }
     assertTrue(condition())
 }

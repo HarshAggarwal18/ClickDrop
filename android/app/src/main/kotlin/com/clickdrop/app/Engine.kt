@@ -215,6 +215,64 @@ class Engine(private val context: Context) : NodeHost {
         return node.startSend(peer.pin, files)
     }
 
+    /**
+     * Sends a folder picked with the system folder picker, keeping its subfolders. Hidden items are left out.
+     * Runs the listing off the main thread; [done] gets a short message for a toast.
+     */
+    fun sendFolder(tree: Uri, pin: String? = null, done: (String) -> Unit) {
+        val peer = pin?.let { trust.find(it) } ?: target() ?: return done("Pair with your PC first.")
+        background.execute {
+            try {
+                val files = listFolder(tree)
+                if (files.isEmpty()) return@execute done("That folder is empty.")
+                startNow()
+                node.startSend(peer.pin, files)
+                done("Sending ${Format.files(files.size)} to ${peer.name}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Folder send failed", e)
+                done(e.message ?: "Couldn't read that folder.")
+            }
+        }
+    }
+
+    private fun listFolder(tree: Uri, maxFiles: Int = 5000): List<OutgoingFile> {
+        val resolver = context.contentResolver
+        val rootId = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val cols = arrayOf(
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+        )
+        var rootName = "Folder"
+        resolver.query(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, rootId), cols, null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(1)) rootName = c.getString(1)
+        }
+        val out = ArrayList<OutgoingFile>()
+        val pending = ArrayDeque(listOf(rootId to rootName))
+        while (pending.isNotEmpty()) {
+            val (docId, rel) = pending.removeFirst()
+            val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+            resolver.query(children, cols, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0) ?: continue
+                    val name = c.getString(1)?.takeIf { it.isNotBlank() && !it.startsWith(".") } ?: continue
+                    if (c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                        pending.add(id to "$rel/$name")
+                    } else {
+                        val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        val size = if (c.isNull(3)) -1L else c.getLong(3)
+                        out.add(OutgoingFile(name, size, c.getString(2), rel) {
+                            resolver.openInputStream(uri) ?: throw FileNotFoundException("The file is no longer available.")
+                        })
+                        if (out.size > maxFiles) throw IllegalStateException("This folder has more than $maxFiles files. Send a smaller folder.")
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     private fun describe(uri: Uri): OutgoingFile {
         val resolver = context.contentResolver
         var name: String? = null

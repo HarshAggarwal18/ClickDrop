@@ -114,6 +114,8 @@ data class OfferedFile(
     @SerialName("name") val name: String = "",
     @SerialName("size") val size: Long = -1,
     @SerialName("mime") val mime: String? = null,
+    /** The folder it sits in, relative to the sent folder, split by "/". Null for a loose file. */
+    @SerialName("dir") val dir: String? = null,
 )
 
 @Serializable

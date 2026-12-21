@@ -55,6 +55,26 @@ public static class FileNames
         return cleaned;
     }
 
+    /// <summary>
+    /// Turns a folder path chosen by the other device into safe relative segments ("Trip/Day 1"): every segment
+    /// cleaned like a file name, "." and ".." dropped, no drive or root, at most 12 levels. Null when nothing is left.
+    /// </summary>
+    public static string? SafeFolder(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir)) return null;
+        var parts = new List<string>();
+        foreach (string raw in dir.Split('/', '\\'))
+        {
+            string t = raw.Trim();
+            if (t.Length == 0 || t == "." || t == "..") continue;
+            string clean = Sanitize(t);
+            if (clean.Length > 80) clean = clean[..80].TrimEnd('.', ' ');
+            parts.Add(clean);
+            if (parts.Count == 12) break;
+        }
+        return parts.Count == 0 ? null : string.Join('/', parts);
+    }
+
     /// <summary>Lower-case extension including the dot, or "" when there is none.</summary>
     public static string Extension(string name)
     {

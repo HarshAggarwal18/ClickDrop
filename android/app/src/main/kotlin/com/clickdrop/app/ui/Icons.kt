@@ -33,6 +33,7 @@ object Icons {
     val Photos = icon("photos", "M7,3h14v14H7z M9,5v8l3,-3.5l2.5,3l2,-2.5L19,13.5V5z M3,7h2v12h12v2H3z")
     val Shield = icon("shield", "M12,2l8,3v6c0,5 -3.4,9.4 -8,11c-4.6,-1.6 -8,-6 -8,-11V5z M10.6,15.6l6,-6l-1.4,-1.4l-4.6,4.6l-2.1,-2.1l-1.4,1.4z")
     val Pause = icon("pause", "M7,5h4v14H7z M13,5h4v14h-4z")
+    val Folder = icon("folder", "M2,5a1,1 0 0 1 1,-1h6l2,2h10a1,1 0 0 1 1,1v12a1,1 0 0 1 -1,1H3a1,1 0 0 1 -1,-1z M4,8v10h16V8z")
     val Clipboard = icon("clipboard", "M9,2h6v2h3a1,1 0 0 1 1,1v16a1,1 0 0 1 -1,1H6a1,1 0 0 1 -1,-1V5a1,1 0 0 1 1,-1h3z M10,3.5v2h4v-2z M7,6v14h10V6h-2v1H9V6z M9,10h6v1.6H9z M9,13.5h6v1.6H9z M9,17h4v1.6H9z")
     val Link = icon("link", "M10.6,13.4a1,1 0 0 1 0,-1.4l3.5,-3.5a1,1 0 1 1 1.4,1.4l-3.5,3.5a1,1 0 0 1 -1.4,0z M8.5,11.3l-2.1,2.1a3,3 0 0 0 4.2,4.2l2.1,-2.1l1.4,1.4l-2.1,2.1a5,5 0 0 1 -7.1,-7.1l2.1,-2.1z M15.5,12.7l2.1,-2.1a3,3 0 0 0 -4.2,-4.2l-2.1,2.1l-1.4,-1.4l2.1,-2.1a5,5 0 0 1 7.1,7.1l-2.1,2.1z")
     val Lock = icon("lock", "M6,10V8a6,6 0 0 1 12,0v2h1v12H5V10z M8,10h8V8a4,4 0 0 0 -8,0z")

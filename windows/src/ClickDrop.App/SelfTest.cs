@@ -357,6 +357,7 @@ public static class SelfTest
                 }, 7_320_000, false), _ => { }, answer.Task);
             await Capture(capsule, Path.Combine(outDir, $"09-capsule-approval-{suffix}.png"), dark, desktop: true);
             answer.TrySetResult(false);
+            for (int i = 0; i < 50 && capsule.IsAsking; i++) await Task.Delay(40);
             await Idle();
 
             // A link shared from the phone, and the guard before pasting several lines into a terminal.

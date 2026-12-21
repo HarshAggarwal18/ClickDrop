@@ -17,6 +17,18 @@ object FileNames {
     )
 
     /** Same rules as the Windows app: no folders, hidden direction marks, forbidden characters or device names. */
+    /**
+     * Turns a folder path chosen by the other device into safe relative segments ("Trip/Day 1"): each segment
+     * cleaned like a file name, "." and ".." dropped, at most 12 levels. Null when nothing is left.
+     */
+    fun safeFolder(dir: String?): String? {
+        if (dir.isNullOrBlank()) return null
+        val parts = dir.split('/', '\\').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }
+            .map { sanitize(it).let { s -> if (s.length > 80) s.take(80).trimEnd('.', ' ') else s } }
+            .take(12)
+        return if (parts.isEmpty()) null else parts.joinToString("/")
+    }
+
     fun sanitize(input: String?): String {
         var name = input ?: ""
         val cut = maxOf(name.lastIndexOf('/'), name.lastIndexOf('\\'))
@@ -165,7 +177,10 @@ data class ReceivedFile(val path: String, val held: Boolean, val holdReason: Str
 
 interface ReceiveStorage {
     fun availableBytes(): Long
-    fun create(transferId: String, index: Int, safeName: String, expectedSize: Long): IncomingFile
+    /** [folder] is a safe relative folder from [FileNames.safeFolder], or null. */
+    fun create(transferId: String, index: Int, safeName: String, expectedSize: Long, folder: String? = null): IncomingFile
+    /** A name for a received folder that doesn't clash with one already there: "Trip", else "Trip (1)", … */
+    fun uniqueFolderName(safeName: String): String
 }
 
 interface IncomingFile {
@@ -195,7 +210,25 @@ class FolderReceiveStorage(
         staging.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
     }
 
-    override fun create(transferId: String, index: Int, safeName: String, expectedSize: Long): IncomingFile {
+    override fun uniqueFolderName(safeName: String): String {
+        for (n in 0 until 10_000) {
+            val candidate = if (n == 0) safeName else "$safeName ($n)"
+            if (!File(folder, candidate).exists()) return candidate
+        }
+        return safeName + " " + java.util.UUID.randomUUID().toString().take(6)
+    }
+
+    /** The folder inside the Inbox; refuses anything that would end up outside it. */
+    private fun inside(relative: String?): File {
+        if (relative.isNullOrEmpty()) return folder
+        val target = File(folder, relative).canonicalFile
+        val root = folder.canonicalFile
+        if (!target.path.startsWith(root.path + File.separator)) throw IOException("A folder name tried to leave the Inbox.")
+        return target
+    }
+
+    override fun create(transferId: String, index: Int, safeName: String, expectedSize: Long, folder: String?): IncomingFile {
+        val into = folder
         staging.mkdirs()
         val tid = transferId.filter { it.isLetterOrDigit() }.take(32)
         val part = File(staging, "$tid-$index-${counter.incrementAndGet()}.part")
@@ -209,7 +242,7 @@ class FolderReceiveStorage(
                 stream.flush()
                 stream.close()
                 val verdict = classify(safeName, header)
-                val final = moveUnique(part, folder, safeName)
+                val final = moveUnique(part, inside(into), safeName)
                 finished = true
                 return ReceivedFile(final.absolutePath, verdict.flagged, verdict.reason)
             }

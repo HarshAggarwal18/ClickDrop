@@ -145,7 +145,7 @@ public static class Program
         var options = new NodeOptions { DeviceName = opts.GetValueOrDefault("name", "cli-pc"), EnableDiscovery = false, Port = 0 };
         await using var node = new ClickDropNode(options, id, trust, new FolderReceiveStorage(Path.GetTempPath()), new AutoHost(true, true, true));
         var started = DateTimeOffset.UtcNow;
-        TransferSnapshot result = await node.SendAsync(pin, files.Select(OutgoingFile.FromPath).ToList());
+        TransferSnapshot result = await node.SendAsync(pin, files.Select(p => OutgoingFile.FromPath(p)).ToList());
         double seconds = (DateTimeOffset.UtcNow - started).TotalSeconds;
         foreach (FileSnapshot f in result.Files)
             Console.WriteLine(f.State == FileState.Done ? $"SENT {f.Sha256} held={f.Held.ToString().ToLowerInvariant()} {f.Name}" : $"NOTSENT {f.Name} {f.Reason}");

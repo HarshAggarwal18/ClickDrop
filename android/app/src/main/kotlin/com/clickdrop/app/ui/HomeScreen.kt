@@ -51,7 +51,7 @@ import com.clickdrop.core.TransferState
 import kotlinx.coroutines.delay
 
 @Composable
-fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSendMedia: () -> Unit, onPair: () -> Unit) {
+fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSendMedia: () -> Unit, onSendFolder: () -> Unit, onPair: () -> Unit) {
     val devices by engine.devices.collectAsState()
     val transfers by engine.transfers.collectAsState()
     val reach by engine.reach.collectAsState()
@@ -118,6 +118,8 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
                     PrimaryButton("Send files", Modifier.weight(1f), icon = Icons.Up, onClick = onSend)
                     Spacer(Modifier.width(10.dp))
                     RoundButton(Icons.Photos, "Send photos and videos", onSendMedia)
+                    Spacer(Modifier.width(10.dp))
+                    RoundButton(Icons.Folder, "Send a folder", onSendFolder)
                 }
             }
             if (target != null && !paused) {

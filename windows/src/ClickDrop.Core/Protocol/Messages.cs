@@ -102,6 +102,9 @@ public sealed class OfferedFile
     [JsonPropertyName("size")] public long Size { get; set; } = -1;
 
     [JsonPropertyName("mime")] public string? Mime { get; set; }
+
+    /// <summary>The folder it sits in, relative to the sent folder, segments split by "/". Null for a loose file.</summary>
+    [JsonPropertyName("dir")] public string? Dir { get; set; }
 }
 
 public sealed class FileAnswer
