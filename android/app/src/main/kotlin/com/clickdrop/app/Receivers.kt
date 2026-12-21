@@ -23,6 +23,14 @@ class ActionReceiver : BroadcastReceiver() {
             CANCEL -> intent.getStringExtra(EXTRA_ID)?.let { engine.cancel(it) }
             PAUSE -> { engine.pause(); ClickDropService.refresh(context) }
             RESUME -> { engine.resume(); ClickDropService.start(context) }
+            COPY_CLIP -> {
+                val ok = engine.copyLatest()
+                // Android 13+ shows its own "Copied" confirmation.
+                if (!ok || android.os.Build.VERSION.SDK_INT < 33) {
+                    android.widget.Toast.makeText(context, if (ok) "Copied" else "That item has expired. Share it again from the PC.",
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
@@ -32,6 +40,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val CANCEL = "com.clickdrop.app.CANCEL"
         const val PAUSE = "com.clickdrop.app.PAUSE"
         const val RESUME = "com.clickdrop.app.RESUME"
+        const val COPY_CLIP = "com.clickdrop.app.COPY_CLIP"
         const val EXTRA_REQUEST = "request"
         const val EXTRA_ID = "id"
     }

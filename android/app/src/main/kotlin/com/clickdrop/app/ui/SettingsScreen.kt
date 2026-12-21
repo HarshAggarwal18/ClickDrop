@@ -39,7 +39,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clickdrop.app.BuildConfig
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.clickdrop.app.ClickDropService
+import com.clickdrop.app.ClipTileService
+import com.clickdrop.app.R
 import com.clickdrop.app.Engine
 import com.clickdrop.app.Format
 import com.clickdrop.core.TrustedDevice
@@ -52,6 +64,8 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     var autoSave by remember { mutableStateOf(engine.autoSaveMedia) }
+    var clipMinutes by remember { mutableStateOf(engine.clipMinutes) }
+    var clipHistory by remember { mutableStateOf(engine.keepClipHistory) }
     var name by remember { mutableStateOf(engine.deviceName()) }
     var removing by remember { mutableStateOf<TrustedDevice?>(null) }
     val power = context.getSystemService(PowerManager::class.java)
@@ -79,6 +93,10 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                 SwitchRow("Receive without asking",
                     "Files from this PC go straight to your Inbox. App installers are always refused, and nothing opens by itself.",
                     d.autoReceive) { engine.setAutoReceive(d.pin, it) }
+                Spacer(Modifier.height(8.dp))
+                SwitchRow("Share copied items",
+                    "Text, links and images you choose to share with Ctrl+Alt+C or Send copied. Never read in the background.",
+                    d.clipboard) { engine.setClipboardAllowed(d.pin, it) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
                         color = LocalPalette.current.secondary, modifier = Modifier.weight(1f))
@@ -95,6 +113,42 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
             SwitchRow("Save photos and videos automatically",
                 "Off: they wait in the Inbox until you save them. Files that look unusual are never saved automatically.",
                 autoSave) { autoSave = it; engine.autoSaveMedia = it }
+        }
+
+        SectionLabel("Copy and paste")
+        Card {
+            Text("Forget shared items after", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (m in listOf(1, 2, 5, 10)) {
+                    val on = m == clipMinutes
+                    Box(
+                        Modifier.clip(RoundedCornerShape(16.dp))
+                            .background(if (on) LocalPalette.current.text else LocalPalette.current.raised)
+                            .clickable(role = Role.RadioButton) { clipMinutes = m; engine.clipMinutes = m }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) { Text("$m min", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) LocalPalette.current.card else LocalPalette.current.text) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Secondary("After that, Copy and Ctrl+Alt+V say it expired instead of pasting something old.", size = 13)
+            Hairline()
+            SwitchRow("Keep recent items", "Off by default. Text and links only, in memory until ClickDrop stops.", clipHistory) {
+                clipHistory = it; engine.keepClipHistory = it
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                Hairline()
+                Text("Send copied tile", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                Spacer(Modifier.height(3.dp))
+                Secondary("One tap in Quick Settings sends what you copied. You can also long-press the ClickDrop icon.", size = 13)
+                QuietButton("Add to Quick Settings") {
+                    context.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
+                        ComponentName(context, ClipTileService::class.java), "Send copied",
+                        android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_tile_clip),
+                        context.mainExecutor,
+                    ) {}
+                }
+            }
         }
 
         SectionLabel("This phone")
@@ -131,7 +185,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
 
         SectionLabel("Privacy and security")
         Card {
-            Secondary("Connections are encrypted, and both devices prove who they are with keys exchanged when you paired; this phone's key stays in its secure hardware. Only your local network is used. ClickDrop can't browse, open, install or run anything on either device, and unknown devices are refused.", size = 13)
+            Secondary("Connections are encrypted, and both devices prove who they are with keys exchanged when you paired; this phone's key stays in its secure hardware. Only your local network is used. ClickDrop can't open, install or run anything on either device, and copied items are only sent when you choose to, and unknown devices are refused.", size = 13)
             Row {
                 QuietButton(if (paused) "Resume connections" else "Pause all connections") {
                     if (paused) { engine.resume(); ClickDropService.start(context) } else { engine.pause(); ClickDropService.refresh(context) }

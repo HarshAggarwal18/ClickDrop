@@ -28,16 +28,17 @@ import com.clickdrop.app.ui.Glyph
 import com.clickdrop.app.ui.Icons
 import com.clickdrop.app.ui.QuietButton
 import com.clickdrop.app.ui.Secondary
+import com.clickdrop.core.ClipRules
 import com.clickdrop.core.TrustedDevice
 
-/** Share → ClickDrop. With one paired PC it sends at once; with more, you pick which. */
+/** Share → ClickDrop (files, text or a link) and Send to PC (selected text). With one paired PC it sends at once. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = sharedUris(intent)
-        if (uris.isEmpty()) {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            toast(if (text != null) "Sending text and links comes in the next version of ClickDrop." else "There's nothing ClickDrop can send here.")
+        val text = if (uris.isEmpty()) sharedText(intent) else null
+        if (uris.isEmpty() && text == null) {
+            toast("There's nothing ClickDrop can send here.")
             finish()
             return
         }
@@ -48,15 +49,15 @@ class ShareActivity : ComponentActivity() {
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
             }
-            devices.size == 1 -> send(uris, devices[0])
+            devices.size == 1 -> send(uris, text, devices[0])
             else -> setContent {
                 ClickDropTheme {
                     Box(Modifier.fillMaxSize().clickable { finish() }.padding(20.dp), contentAlignment = Alignment.BottomCenter) {
                         Card(Modifier.clickable(enabled = false) {}) {
-                            Text("Send ${Format.files(uris.size)} to", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (text != null) "Send ${if (ClipRules.isLink(text)) "link" else "text"} to" else "Send ${Format.files(uris.size)} to", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(12.dp))
                             for (d in devices.sortedByDescending { it.lastSeen ?: it.pairedAt }) {
-                                Row(Modifier.fillMaxWidth().clickable { send(uris, d) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().clickable { send(uris, text, d) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Glyph(Icons.Laptop, 40.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Text(d.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -71,7 +72,13 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
-    private fun send(uris: List<Uri>, device: TrustedDevice) {
+    private fun send(uris: List<Uri>, text: String?, device: TrustedDevice) {
+        if (text != null) {
+            val app = applicationContext
+            engine.shareClip(PhoneClip.Text(text), device.pin) { _, message -> ClipSendActivity.toast(app, message) }
+            finish()
+            return
+        }
         try {
             ClickDropService.send(this, uris, device.pin)
             toast("Sending ${Format.files(uris.size)} to ${device.name}")
@@ -82,6 +89,23 @@ class ShareActivity : ComponentActivity() {
     }
 
     private fun toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+
+    /**
+     * Shared text or a link (Share → ClickDrop), or text picked from the selection menu (Send to PC).
+     * When an app shares "Look at this https://…", only the link is sent, so the PC can offer to open it.
+     */
+    private fun sharedText(intent: Intent): String? {
+        val raw = when (intent.action) {
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            else -> null
+        }?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        if (intent.action == Intent.ACTION_SEND && !ClipRules.isLink(raw)) {
+            val links = raw.split(Regex("\\s+")).filter { ClipRules.isLink(it) }
+            if (links.size == 1 && raw.length <= 300) return links[0]
+        }
+        return raw
+    }
 
     private fun sharedUris(intent: Intent): List<Uri> {
         val out = LinkedHashSet<Uri>()

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="send_copied"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_clip"
+        android:shortcutShortLabel="@string/shortcut_send_copied"
+        android:shortcutLongLabel="@string/shortcut_send_copied_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.clickdrop.app"
+            android:targetClass="com.clickdrop.app.ClipSendActivity" />
+    </shortcut>
+</shortcuts>

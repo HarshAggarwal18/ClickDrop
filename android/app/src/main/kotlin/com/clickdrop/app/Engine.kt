@@ -7,6 +7,9 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import com.clickdrop.core.CancelSignal
+import com.clickdrop.core.ClipItem
+import com.clickdrop.core.ClipKind
+import com.clickdrop.core.ClipRules
 import com.clickdrop.core.ClickDropException
 import com.clickdrop.core.ClickDropNode
 import com.clickdrop.core.FileCategory
@@ -96,6 +99,7 @@ class Engine(private val context: Context) : NodeHost {
             synchronized(transferListeners) { transferListeners.toList() }.forEach { runCatching { it(s) } }
         }
         trust.addListener { _devices.value = trust.all() }
+        node.addClipListener { onClip(it) }
     }
 
     // ───────────── settings ─────────────
@@ -283,6 +287,94 @@ class Engine(private val context: Context) : NodeHost {
 
     fun answer(id: Int, accept: Boolean) {
         answers[id]?.complete(accept)
+    }
+
+    // ───────────── copy here, paste there ─────────────
+
+    private val _clip = MutableStateFlow<ClipItem?>(null)
+    /** The latest item the PC shared. Older ones are never offered once a newer one arrives. */
+    val clip: StateFlow<ClipItem?> = _clip
+    private val _clipHistory = MutableStateFlow<List<ClipItem>>(emptyList())
+    /** Text and links only, kept in memory while ClickDrop runs, and only when history is on. */
+    val clipHistory: StateFlow<List<ClipItem>> = _clipHistory
+
+    var clipMinutes: Int
+        get() = prefs.getInt("clipMinutes", 2).coerceIn(1, 10)
+        set(value) = prefs.edit().putInt("clipMinutes", value.coerceIn(1, 10)).apply()
+
+    var keepClipHistory: Boolean
+        get() = prefs.getBoolean("clipHistory", false)
+        set(value) {
+            prefs.edit().putBoolean("clipHistory", value).apply()
+            if (!value) _clipHistory.value = emptyList()
+        }
+
+    fun isExpired(item: ClipItem) = System.currentTimeMillis() - item.receivedAt > clipMinutes * 60_000L
+
+    private fun onClip(item: ClipItem) {
+        _clip.value = item
+        if (keepClipHistory && item.kind != ClipKind.IMAGE) _clipHistory.value = (listOf(item) + _clipHistory.value).take(20)
+        Notifications.clip(context, item, clipMinutes, quiet = uiVisible)
+    }
+
+    /** Copies the latest item from the PC. False when it has expired or there's nothing. */
+    fun copyLatest(): Boolean {
+        val item = _clip.value ?: return false
+        if (isExpired(item)) return false
+        copy(item)
+        return true
+    }
+
+    fun copy(item: ClipItem) {
+        PhoneClipboard.write(context, item)
+        Notifications.cancelClip(context)
+    }
+
+    fun clearClips() {
+        _clip.value = null
+        _clipHistory.value = emptyList()
+        Notifications.cancelClip(context)
+        java.io.File(context.cacheDir, "clip").listFiles()?.forEach { it.delete() }
+    }
+
+    fun setClipboardAllowed(pin: String, on: Boolean) = trust.update(pin) { it.copy(clipboard = on) }
+
+    /**
+     * Shares what was read from the phone's clipboard (or shared as text) with the PC, on its own connection.
+     * [done] gets a short message for a toast; it runs on a background thread.
+     */
+    fun shareClip(clip: PhoneClip, pin: String? = null, done: (ok: Boolean, message: String) -> Unit) {
+        val peer = pin?.let { trust.find(it) } ?: target()
+        when {
+            peer == null -> return done(false, "Pair ClickDrop with your PC first.")
+            clip is PhoneClip.Sensitive -> return done(false, "That was copied from a private field, so ClickDrop didn't send it.")
+            clip is PhoneClip.Empty -> return done(false, "Nothing is copied on this phone.")
+            clip is PhoneClip.TooLarge -> return done(false, "That's too large to share as a copy. Send it as a file instead.")
+            clip is PhoneClip.Unsupported -> return done(false, "ClickDrop can share copied text, links and photos.")
+            !peer.clipboard -> return done(false, "Sharing copied items with ${peer.name} is off in Settings.")
+        }
+        background.execute {
+            startNow()
+            try {
+                val what = when (clip) {
+                    is PhoneClip.Text -> {
+                        val kind = ClipRules.kindOfText(clip.text)
+                        node.sendClip(peer!!.pin, kind, clip.text, null)
+                        if (kind == ClipKind.LINK) "Link" else "Text"
+                    }
+                    is PhoneClip.Image -> { node.sendClip(peer!!.pin, ClipKind.IMAGE, null, clip.bytes); "Image" }
+                    else -> return@execute
+                }
+                _reach.value = Reach.REACHABLE
+                done(true, "$what sent to ${peer.name}. Paste with Ctrl+Alt+V.")
+            } catch (e: ClickDropException) {
+                if (e.code == "unreachable") _reach.value = Reach.UNREACHABLE
+                done(false, e.message ?: Reasons.describe(e.code))
+            } catch (e: Exception) {
+                Log.w(TAG, "Clip failed", e)
+                done(false, e.message ?: "Couldn't share that.")
+            }
+        }
     }
 
     // ───────────── pairing (the phone scans the PC's code) ─────────────

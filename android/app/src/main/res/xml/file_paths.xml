@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="inbox" path="inbox/" />
+    <!-- An image copied on the PC, while it's on the phone's clipboard. -->
+    <cache-path name="clip" path="clip/" />
 </paths>

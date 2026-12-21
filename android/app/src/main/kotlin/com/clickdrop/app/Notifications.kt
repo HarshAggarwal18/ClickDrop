@@ -8,10 +8,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.clickdrop.core.ClipItem
+import com.clickdrop.core.ClipKind
+import com.clickdrop.core.ClipRules
 import com.clickdrop.core.IncomingRequest
 import com.clickdrop.core.Reasons
 import com.clickdrop.core.TransferDirection
@@ -24,6 +28,8 @@ object Notifications {
     private const val CH_PROGRESS = "progress"
     private const val CH_DONE = "done"
     private const val CH_REQUESTS = "requests"
+    private const val CH_CLIPS = "clips"
+    private const val CLIP_ID = 4000
     private const val BRAND = 0xFFF29400.toInt() // amber, a shade deeper so it reads on white
 
     fun createChannels(context: Context) {
@@ -36,6 +42,9 @@ object Notifications {
             NotificationChannel(CH_PROGRESS, "Transfers in progress", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
             NotificationChannel(CH_DONE, "Finished transfers", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_REQUESTS, "Requests to send you files", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CH_CLIPS, "Copied on your PC", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Text, links and images you shared from your PC with Ctrl+Alt+C."
+            },
         ))
     }
 
@@ -150,6 +159,44 @@ object Notifications {
             .addAction(0, "Accept", action(context, 3000 + id, Intent(ActionReceiver.ACCEPT).putExtra(ActionReceiver.EXTRA_REQUEST, id)))
             .build())
     }
+
+    /**
+     * Something the PC shared: one notification, replaced by each newer item so an older one is never offered.
+     * Links get an Open button; nothing opens unless you tap it. Images aren't previewed.
+     */
+    fun clip(context: Context, item: ClipItem, minutes: Int, quiet: Boolean) {
+        val (title, text) = when (item.kind) {
+            ClipKind.LINK -> "Link from ${item.fromName}" to (Format.describeLink(item.text ?: "") + " · Open it?")
+            ClipKind.IMAGE -> "Image from ${item.fromName}" to "${Format.bytes((item.image?.size ?: 0).toLong())} · tap Copy, then paste anywhere"
+            ClipKind.TEXT -> "Text from ${item.fromName}" to Format.preview(item.text ?: "", 300)
+        }
+        val b = NotificationCompat.Builder(context, CH_CLIPS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setSilent(quiet)
+            .setTimeoutAfter(minutes * 60_000L)
+            // On the lock screen only "Shared from PC" shows, never the content.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(context, CH_CLIPS)
+                .setSmallIcon(R.drawable.ic_notification).setColor(BRAND)
+                .setContentTitle("ClickDrop").setContentText("Something shared from ${item.fromName}").build())
+            .setContentIntent(openApp(context))
+        val url = item.text?.trim()
+        if (item.kind == ClipKind.LINK && ClipRules.isLink(url)) {
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            b.addAction(0, "Open", PendingIntent.getActivity(context, CLIP_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        b.addAction(0, "Copy", action(context, CLIP_ID + 1, Intent(ActionReceiver.COPY_CLIP)))
+        post(context, CLIP_ID, b.build())
+    }
+
+    fun cancelClip(context: Context) = NotificationManagerCompat.from(context).cancel(CLIP_ID)
 
     fun cancelApproval(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(500 + id)
 }

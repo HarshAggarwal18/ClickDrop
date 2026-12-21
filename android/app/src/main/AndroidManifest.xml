@@ -41,6 +41,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Long-press the app icon: Send copied item. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Share → ClickDrop. Sends straight away when only one PC is paired. -->
@@ -62,6 +64,39 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- Select text in any app → Send to PC. -->
+        <activity-alias
+            android:name=".SendTextToPc"
+            android:targetActivity=".ShareActivity"
+            android:exported="true"
+            android:label="Send to PC">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Reads the clipboard for a moment (Android only allows that with a focused window). Not exported. -->
+        <activity
+            android:name=".ClipSendActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.ClickDrop.Invisible" />
+
+        <service
+            android:name=".ClipTileService"
+            android:exported="true"
+            android:label="Send copied"
+            android:icon="@drawable/ic_tile_clip"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"

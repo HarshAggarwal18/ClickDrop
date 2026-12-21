@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +29,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import com.clickdrop.app.ClickDropService
+import com.clickdrop.app.ClipSendActivity
+import com.clickdrop.app.PhoneClipboard
+import com.clickdrop.core.ClipItem
+import com.clickdrop.core.ClipKind
+import com.clickdrop.core.ClipRules
 import com.clickdrop.app.Engine
 import com.clickdrop.app.Format
 import com.clickdrop.app.Reach
@@ -114,6 +125,18 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
             }
         }
 
+        if (target != null) {
+            item {
+                SectionTitle("Clipboard") {
+                    if (!paused) QuietButton("Send copied") {
+                        val app = context.applicationContext
+                        engine.shareClip(PhoneClipboard.read(context)) { _, message -> ClipSendActivity.toast(app, message) }
+                    }
+                }
+                ClipCard(engine, paused)
+            }
+        }
+
         item {
             SectionTitle("Recent") {
                 if (transfers.any { it.isFinished }) QuietButton("Clear") { engine.clearFinished() }
@@ -132,6 +155,78 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
             }
         }
     }
+}
+
+@Composable
+private fun ClipCard(engine: Engine, paused: Boolean) {
+    val latest by engine.clip.collectAsState()
+    val history by engine.clipHistory.collectAsState()
+    val context = LocalContext.current
+    val p = LocalPalette.current
+    // Re-checks expiry while the screen is open, so an old item disappears on time.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(latest) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+    val live = latest?.takeIf { now - it.receivedAt <= engine.clipMinutes * 60_000L }
+
+    Group {
+        if (live != null) {
+            ClipRow(live, engine, context, newest = true)
+        } else {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
+                Tile(TileLook(Icons.Clipboard, p.neutralTint, p.neutralInk))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (latest != null) "The last item expired" else "Copy on one, paste on the other",
+                        fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                    Spacer(Modifier.height(3.dp))
+                    Secondary(
+                        if (paused) "Resume ClickDrop to share copied items."
+                        else "On the PC, copy and press Ctrl+Alt+C: it pops up here. From this phone: copy, then tap Send copied " +
+                            "(also in Quick Settings), or select text → Send to PC. Paste on the PC with Ctrl+Alt+V.",
+                        size = 13,
+                    )
+                }
+            }
+        }
+        val older = history.filter { it !== live }
+        for (item in older.take(5)) {
+            InsetDivider()
+            ClipRow(item, engine, context, newest = false)
+        }
+    }
+}
+
+@Composable
+private fun ClipRow(item: ClipItem, engine: Engine, context: android.content.Context, newest: Boolean) {
+    val p = LocalPalette.current
+    val look = when (item.kind) {
+        ClipKind.LINK -> TileLook(Icons.Link, p.videoTint, p.videoInk)
+        ClipKind.IMAGE -> TileLook(Icons.Image, p.photoTint, p.photoInk)
+        ClipKind.TEXT -> TileLook(Icons.Clipboard, p.docTint, p.docInk)
+    }
+    val title = when (item.kind) {
+        ClipKind.LINK -> Format.describeLink(item.text ?: "")
+        ClipKind.IMAGE -> "Image · ${Format.bytes((item.image?.size ?: 0).toLong())}"
+        ClipKind.TEXT -> Format.preview(item.text ?: "", 60)
+    }
+    ListRow(
+        look, title,
+        subtitle = { Secondary("From ${item.fromName} · ${Format.ago(item.receivedAt)}", size = 12, maxLines = 1) },
+        trailing = {
+            if (item.kind == ClipKind.LINK && newest && ClipRules.isLink(item.text)) {
+                PillButton("Open") {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.text!!.trim())).addCategory(Intent.CATEGORY_BROWSABLE))
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+            PillButton("Copy") {
+                engine.copy(item)
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+            }
+        },
+    )
 }
 
 private fun arrival(autoReceive: Boolean) =

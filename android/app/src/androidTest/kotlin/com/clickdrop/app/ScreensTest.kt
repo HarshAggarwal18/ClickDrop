@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.clickdrop.core.ClipKind
 import com.clickdrop.core.CancelSignal
 import com.clickdrop.core.ClickDropNode
 import com.clickdrop.core.FolderReceiveStorage
@@ -117,6 +118,9 @@ class ScreensTest {
             val rest = pc.send(phonePin, files.drop(2).map { OutgoingFile.fromFile(it) })
             assertEquals(TransferState.DONE, rest.state)
             engine.refreshInbox()
+            // A link copied on the PC (Ctrl+Alt+C) arrives as a clip and shows on Home with Open and Copy.
+            pc.sendClip(phonePin, ClipKind.LINK, "https://github.com/HarshAggarwal18/ClickDrop/releases", null)
+            waitFor("the shared link") { engine.clip.value?.kind == ClipKind.LINK }
             open(0)
             both("a04-home")
             open(1)

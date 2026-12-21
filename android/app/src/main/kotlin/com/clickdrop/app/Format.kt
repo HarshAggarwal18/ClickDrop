@@ -41,4 +41,21 @@ object Format {
 
     /** "1a2b 3c4d 5e6f 7a8b" */
     fun shortId(pin: String): String = pin.take(16).chunked(4).joinToString(" ")
+
+    /** One line, quoted, shortened: "Meet at 6 by the…" */
+    fun preview(text: String, max: Int = 90): String {
+        val flat = text.trim().replace(Regex("\\s+"), " ")
+        return "\u201C" + (if (flat.length > max) flat.take(max - 1).trimEnd() + "\u2026" else flat) + "\u201D"
+    }
+
+    /**
+     * Where a link goes, the way to judge it: the real host (look-alike letters stay as xn-- so they can't pose
+     * as a familiar name), without "www.", and "Not secure" for plain http.
+     */
+    fun describeLink(url: String): String {
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return url.take(60)
+        val host = (u.host ?: return url.take(60)).lowercase().removePrefix("www.")
+        val path = u.rawPath?.takeIf { it.length > 1 }?.let { if (it.length > 28) it.take(27) + "\u2026" else it } ?: ""
+        return (if (u.scheme.equals("http", true)) "Not secure \u00B7 " else "") + host + path
+    }
 }
