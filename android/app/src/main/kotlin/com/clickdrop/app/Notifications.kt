@@ -30,6 +30,8 @@ object Notifications {
     private const val CH_REQUESTS = "requests"
     private const val CH_CLIPS = "clips"
     private const val CLIP_ID = 4000
+    private const val CH_SHARING = "sharing"
+    private const val SHARING_ID = 4100
     private const val BRAND = 0xFFF29400.toInt() // amber, a shade deeper so it reads on white
 
     fun createChannels(context: Context) {
@@ -42,6 +44,10 @@ object Notifications {
             NotificationChannel(CH_PROGRESS, "Transfers in progress", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
             NotificationChannel(CH_DONE, "Finished transfers", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_REQUESTS, "Requests to send you files", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CH_SHARING, "Your PC can browse this phone", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Shown the whole time your PC can look through the folders you shared."
+                setShowBadge(false)
+            },
             NotificationChannel(CH_CLIPS, "Copied on your PC", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Text, links and images you shared from your PC with Ctrl+Alt+C."
             },
@@ -195,6 +201,24 @@ object Notifications {
         b.addAction(0, "Copy", action(context, CLIP_ID + 1, Intent(ActionReceiver.COPY_CLIP)))
         post(context, CLIP_ID, b.build())
     }
+
+    /** Stays up the whole time the PC can browse; one tap turns it off. */
+    fun sharing(context: Context, pcName: String, until: Long) {
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until))
+        post(context, SHARING_ID, NotificationCompat.Builder(context, CH_SHARING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle("$pcName can browse your shared folders")
+            .setContentText("Read-only, until $time or until your screen turns off.")
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context, 2))
+            .addAction(0, "Turn off", action(context, 7, Intent(ActionReceiver.STOP_SHARING)))
+            .build())
+    }
+
+    fun cancelSharing(context: Context) = NotificationManagerCompat.from(context).cancel(SHARING_ID)
 
     fun cancelClip(context: Context) = NotificationManagerCompat.from(context).cancel(CLIP_ID)
 

@@ -52,8 +52,9 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSendMedia: () -> Unit, onSendFolder: () -> Unit, onPair: () -> Unit,
-               onHistory: () -> Unit = {}) {
+               onHistory: () -> Unit = {}, onBrowse: () -> Unit = {}) {
     val devices by engine.devices.collectAsState()
+    val sharingState by engine.sharing.state.collectAsState()
     val transfers by engine.transfers.collectAsState()
     val reach by engine.reach.collectAsState()
     val paused by engine.paused.collectAsState()
@@ -125,6 +126,20 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
             }
             if (target != null && !paused) {
                 Secondary("Or from any app: Share → ClickDrop.", Modifier.fillMaxWidth().padding(top = 10.dp), center = true, size = 13)
+                QuietButton("Browse ${target.name}", Modifier.fillMaxWidth(), onClick = onBrowse)
+            }
+            sharingState?.let { s ->
+                Spacer(Modifier.height(12.dp))
+                Card(padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(Verified, halo = true)
+                        Spacer(Modifier.width(12.dp))
+                        Text("${s.deviceName} can browse your shared folders until " +
+                            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(s.until)) + ".",
+                            fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        QuietButton("Turn off") { engine.sharing.turnOff() }
+                    }
+                }
             }
         }
 

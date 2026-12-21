@@ -57,6 +57,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
     private var tab by mutableIntStateOf(0)
+    private var browsing by mutableStateOf(false)
 
     private val scan = registerForActivityResult(ScanContract()) { result ->
         if (result.contents != null) engine.startPairing(result.contents)
@@ -80,10 +81,54 @@ class MainActivity : ComponentActivity() {
 
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    // A folder the PC may browse: Android grants read access to that folder only (kept until you remove it).
+    private val pickBrowseFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) engine.addBrowseFolder(tree)
+    }
+
+    private var pendingVerify: ((String?) -> Unit)? = null
+    private val confirmCredential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        pendingVerify?.invoke(if (r.resultCode == RESULT_OK) null else "Not confirmed, so nothing changed.")
+        pendingVerify = null
+    }
+
+    /**
+     * Fingerprint, face or the screen lock. A screen lock is required: browsing switches off when the phone
+     * locks, which means nothing without one.
+     */
+    private fun verifyOwner(title: String, done: (String?) -> Unit) {
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isDeviceSecure != true) {
+            done("Set a screen lock (PIN, pattern or password) in your phone's settings first. Browsing switches off when the phone locks, so it needs one.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            val builder = android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle(title).setSubtitle("Confirm it's you")
+            if (Build.VERSION.SDK_INT >= 30) {
+                builder.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            } else {
+                @Suppress("DEPRECATION") builder.setDeviceCredentialAllowed(true)
+            }
+            builder.build().authenticate(android.os.CancellationSignal(), mainExecutor,
+                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = done(null)
+                    override fun onAuthenticationError(code: Int, message: CharSequence?) = done("Not confirmed: $message")
+                })
+        } else {
+            @Suppress("DEPRECATION")
+            val intent = keyguard.createConfirmDeviceCredentialIntent(title, "Confirm it's you")
+            if (intent == null) { done(null); return }
+            pendingVerify = done
+            confirmCredential.launch(intent)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         tab = savedInstanceState?.getInt(EXTRA_TAB) ?: intent.getIntExtra(EXTRA_TAB, 0)
+        browsing = savedInstanceState?.getBoolean(EXTRA_BROWSE) ?: intent.getBooleanExtra(EXTRA_BROWSE, false)
         val engine = engine
         if (engine.trust.all().isNotEmpty()) ClickDropService.start(this)
         if (Build.VERSION.SDK_INT >= 33 && !engine.askedForNotifications) {
@@ -92,9 +137,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ClickDropTheme {
-                Root(engine, tab, { tab = it }, ::startScan, { pick.launch(arrayOf("*/*")) }, {
+                androidx.compose.runtime.CompositionLocalProvider(com.clickdrop.app.ui.LocalPhoneActions provides com.clickdrop.app.ui.PhoneActions(
+                    { runCatching { pickBrowseFolder.launch(null) } }, ::verifyOwner)) {
+                Root(engine, tab, { tab = it }, browsing, { browsing = it }, ::startScan, { pick.launch(arrayOf("*/*")) }, {
                     pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 }, { runCatching { pickFolder.launch(null) } })
+                }
             }
         }
     }
@@ -102,11 +150,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         tab = intent.getIntExtra(EXTRA_TAB, tab)
+        if (intent.getBooleanExtra(EXTRA_BROWSE, false)) browsing = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(EXTRA_TAB, tab)
+        outState.putBoolean(EXTRA_BROWSE, browsing)
     }
 
     override fun onStart() {
@@ -134,11 +184,12 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TAB = "tab"
+        const val EXTRA_BROWSE = "browse"
     }
 }
 
 @Composable
-private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, onPick: () -> Unit, onPickMedia: () -> Unit, onPickFolder: () -> Unit) {
+private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, browsing: Boolean, onBrowsing: (Boolean) -> Unit, onScan: () -> Unit, onPick: () -> Unit, onPickMedia: () -> Unit, onPickFolder: () -> Unit) {
     val devices by engine.devices.collectAsState()
     val pairState by engine.pairState.collectAsState()
     val approval by engine.approval.collectAsState()
@@ -152,7 +203,7 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
     Scaffold(
         containerColor = p.background,
         bottomBar = {
-            if (!showPair && !history) {
+            if (!showPair && !history && !browsing) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
                     NavigationBar(containerColor = p.nav, tonalElevation = 0.dp) {
@@ -186,13 +237,15 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
                     onTab(0)
                     ClickDropService.start(context)
                 })
+        } else if (browsing) {
+            com.clickdrop.app.ui.BrowsePcScreen(engine, padding, onClose = { onBrowsing(false) })
         } else if (history) {
             com.clickdrop.app.ui.HistoryScreen(engine, padding, onClose = { history = false })
         } else when (tab) {
             1 -> InboxScreen(engine, padding)
             2 -> SettingsScreen(engine, padding, onPair = { pairing = true })
             else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onSendFolder = onPickFolder, onPair = { pairing = true },
-                onHistory = { history = true })
+                onHistory = { history = true }, onBrowse = { onBrowsing(true) })
         }
     }
 

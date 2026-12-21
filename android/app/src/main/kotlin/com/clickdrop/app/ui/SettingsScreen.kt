@@ -159,6 +159,8 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
             }
         }
 
+        SharingSection(engine)
+
         SectionLabel("This phone")
         Card {
             Text("Name shown on your PC", fontWeight = FontWeight.Medium, fontSize = 16.sp)

@@ -23,6 +23,7 @@ class ActionReceiver : BroadcastReceiver() {
             CANCEL -> intent.getStringExtra(EXTRA_ID)?.let { engine.cancel(it) }
             PAUSE -> { engine.pause(); ClickDropService.refresh(context) }
             RESUME -> { engine.resume(); ClickDropService.start(context) }
+            STOP_SHARING -> engine.sharing.turnOff()
             COPY_CLIP -> {
                 val ok = engine.copyLatest()
                 // Android 13+ shows its own "Copied" confirmation.
@@ -41,6 +42,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val PAUSE = "com.clickdrop.app.PAUSE"
         const val RESUME = "com.clickdrop.app.RESUME"
         const val COPY_CLIP = "com.clickdrop.app.COPY_CLIP"
+        const val STOP_SHARING = "com.clickdrop.app.STOP_SHARING"
         const val EXTRA_REQUEST = "request"
         const val EXTRA_ID = "id"
     }

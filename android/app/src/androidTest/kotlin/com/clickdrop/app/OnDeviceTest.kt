@@ -81,4 +81,32 @@ class OnDeviceTest {
             phone.shutdown()
         }
     }
+
+    @Test
+    fun browsingPasswordIsAKeystoreSealedHashAndSharingSwitchesOff() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(ctx.cacheDir, "browse-lock-test.bin").apply { delete() }
+        val password = BrowsePassword(file)
+        assertEquals(PasswordCheck.NOT_SET, password.check("anything"))
+        password.set("correct horse 42")
+        val stored = file.readBytes()
+        assertFalse(String(stored, Charsets.ISO_8859_1).contains("correct"))
+        assertEquals(PasswordCheck.OK, BrowsePassword(file).check("correct horse 42"))
+        var last = PasswordCheck.OK
+        repeat(5) { last = password.check("wrong $it") }
+        assertEquals(PasswordCheck.LOCKED_OUT, last)
+        assertEquals(PasswordCheck.LOCKED_OUT, password.check("correct horse 42"))
+        file.delete()
+
+        val sharing = PhoneSharing(ctx) { emptyList() }
+        assertFalse(sharing.isOpenTo("pc"))
+        sharing.turnOn("pc", "OMEN", 15)
+        org.junit.Assert.assertTrue(sharing.isOpenTo("pc"))
+        assertFalse(sharing.isOpenTo("someone-else"))
+        assertEquals(0, sharing.list("pc", "").entries.size)
+        var stopped = false
+        try { repeat(PhoneSharing.MAX_REQUESTS_PER_MINUTE + 5) { sharing.list("pc", "") } } catch (e: com.clickdrop.core.ClickDropException) { stopped = true }
+        org.junit.Assert.assertTrue(stopped)
+        assertFalse(sharing.isOpenTo("pc"))
+    }
 }

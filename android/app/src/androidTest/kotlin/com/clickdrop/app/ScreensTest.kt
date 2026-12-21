@@ -16,6 +16,7 @@ import com.clickdrop.core.PairingDecision
 import com.clickdrop.core.PairingRequest
 import com.clickdrop.core.TransferState
 import com.clickdrop.core.TrustStore
+import com.clickdrop.core.requestFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,8 +126,34 @@ class ScreensTest {
             both("a04-home")
             open(1)
             both("a05-inbox")
+            engine.sharing.turnOn(pc.identity.pin, "HP OMEN", 15)
             open(2)
             both("a06-settings")
+            engine.sharing.turnOff()
+
+            // Browsing the PC's shared folders (the PC has browsing switched on for this phone).
+            val shared = File(ctx.cacheDir, "screens-shared").apply { deleteRecursively(); mkdirs() }
+            File(shared, "Lecture notes").mkdirs()
+            File(shared, "Projects").mkdirs()
+            file("Thesis draft.pdf", 2_400_000, "%PDF-1.7\n".toByteArray()).copyTo(File(shared, "Thesis draft.pdf"))
+            file("Poster.png", 900_000, byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)).copyTo(File(shared, "Poster.png"))
+            pc.browseSource = object : com.clickdrop.core.BrowseSource {
+                override fun isOpenTo(peerPin: String) = true
+                override fun list(peerPin: String, path: String) = com.clickdrop.core.BrowseListing(
+                    if (path.isEmpty()) listOf(com.clickdrop.core.BrowseEntry("Documents", true, -1, 0))
+                    else shared.listFiles()!!.sortedWith(compareBy({ it.isFile }, { it.name }))
+                        .map { com.clickdrop.core.BrowseEntry(it.name, it.isDirectory, if (it.isFile) it.length() else -1, it.lastModified()) }, false)
+                override fun open(peerPin: String, path: String) = OutgoingFile.fromFile(File(shared, path.substringAfter('/')))
+            }
+            inst.startActivitySync(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_BROWSE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            settle()
+            both("a08-browse-pc")
+            val got = engine.node.requestFile(pc.identity.pin, "Documents/Thesis draft.pdf")
+            assertEquals(32, got.length)
+            waitFor("the requested file") { engine.inbox.list().any { it.name == "Thesis draft.pdf" } }
+            inst.startActivitySync(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, 0)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
             // Asking first: turn off "Receive without asking" and send one more.
             engine.setAutoReceive(pc.identity.pin, false)

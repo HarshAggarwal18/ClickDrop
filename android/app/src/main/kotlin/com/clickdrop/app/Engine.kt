@@ -28,6 +28,8 @@ import com.clickdrop.core.TransferSnapshot
 import com.clickdrop.core.TransferState
 import com.clickdrop.core.TrustStore
 import com.clickdrop.core.TrustedDevice
+import com.clickdrop.core.listRemote
+import com.clickdrop.core.requestFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -66,6 +68,51 @@ class Engine(private val context: Context) : NodeHost {
         NodeOptions(deviceName = deviceName(), isBlocked = FileTypes::isAndroidInstaller),
         AndroidIdentity.loadOrCreate(), trust, storage, this,
     )
+
+    // ───────────── file browsing ─────────────
+
+    /** The password that switches browsing of this phone on (only an encrypted slow hash is stored). */
+    val browsePassword = BrowsePassword(File(context.filesDir, "browse-lock.bin"))
+
+    /** Whether the PC may browse this phone right now (memory only: always off after a restart). */
+    val sharing = PhoneSharing(context) { browseFolders() }.also { node.browseSource = it }
+
+    private val _browseFolders = MutableStateFlow(browseFolders())
+    val browseFolderList: StateFlow<List<Uri>> = _browseFolders
+
+    private fun browseFolders(): List<Uri> =
+        prefs.getStringSet("browseFolders", emptySet())!!.sorted().map(Uri::parse)
+
+    fun addBrowseFolder(tree: Uri) {
+        runCatching { context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        prefs.edit().putStringSet("browseFolders", prefs.getStringSet("browseFolders", emptySet())!! + tree.toString()).apply()
+        _browseFolders.value = browseFolders()
+    }
+
+    fun removeBrowseFolder(tree: Uri) {
+        prefs.edit().putStringSet("browseFolders", prefs.getStringSet("browseFolders", emptySet())!! - tree.toString()).apply()
+        runCatching { context.contentResolver.releasePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        _browseFolders.value = browseFolders()
+    }
+
+    var browseMinutes: Int
+        get() = prefs.getInt("browseMinutes", 15).coerceIn(1, 240)
+        set(value) = prefs.edit().putInt("browseMinutes", value.coerceIn(1, 240)).apply()
+
+    /** Lists a folder on the PC (it must have browsing switched on for this phone). */
+    fun listPc(path: String, done: (Result<com.clickdrop.core.BrowseListing>) -> Unit) {
+        val pc = target() ?: return done(Result.failure(ClickDropException("not-paired", "Pair with your PC first.")))
+        background.execute {
+            startNow()
+            done(runCatching { node.listRemote(pc.pin, path) })
+        }
+    }
+
+    /** Asks the PC for a copy of one file; it arrives in the Inbox like any transfer. */
+    fun downloadFromPc(path: String, done: (Result<String>) -> Unit) {
+        val pc = target() ?: return done(Result.failure(ClickDropException("not-paired", "Pair with your PC first.")))
+        background.execute { done(runCatching { node.requestFile(pc.pin, path) }) }
+    }
 
     private val _transfers = MutableStateFlow<List<TransferSnapshot>>(emptyList())
     val transfers: StateFlow<List<TransferSnapshot>> = _transfers
@@ -200,6 +247,7 @@ class Engine(private val context: Context) : NodeHost {
         val running = node.transfers().filter { it.peerPin == pin && !it.isFinished }
         background.execute { running.forEach { node.cancel(it.id) } }
         trust.remove(pin)
+        if (sharing.state.value?.pin == pin) sharing.turnOff()
         if (prefs.getString("target", null) == pin) prefs.edit().remove("target").apply()
         _reach.value = Reach.UNKNOWN
     }
