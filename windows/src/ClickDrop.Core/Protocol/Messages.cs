@@ -24,6 +24,7 @@ public static class ProtocolInfo
     public const string PurposePair = "pair";
     public const string PurposeSend = "send";
     public const string PurposePing = "ping";
+    public const string PurposeClip = "clip";
 }
 
 /// <summary>Message types. The protocol has no message that asks the other side to read, open, run or install anything.</summary>
@@ -41,6 +42,8 @@ public static class MessageType
     public const string Done = "done";
     public const string Bye = "bye";
     public const string Error = "error";
+    public const string Clip = "clip";
+    public const string ClipOk = "clip-ok";
 }
 
 public static class Reasons
@@ -59,6 +62,7 @@ public static class Reasons
     public const string BadToken = "bad-token";
     public const string Version = "version";
     public const string Protocol = "protocol";
+    public const string ClipboardOff = "clipboard-off";
 }
 
 /// <summary>One JSON control message. Every field except <see cref="T"/> is optional.</summary>
@@ -83,6 +87,7 @@ public sealed class Message
     [JsonPropertyName("held")] public bool? Held { get; set; }
     [JsonPropertyName("saved")] public string? Saved { get; set; }
     [JsonPropertyName("code")] public string? Code { get; set; }
+    [JsonPropertyName("mime")] public string? Mime { get; set; }
 
     public static Message Of(string type) => new() { T = type };
 

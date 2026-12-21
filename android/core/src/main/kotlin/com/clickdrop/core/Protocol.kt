@@ -20,6 +20,7 @@ object ProtocolInfo {
     const val PURPOSE_PAIR = "pair"
     const val PURPOSE_SEND = "send"
     const val PURPOSE_PING = "ping"
+    const val PURPOSE_CLIP = "clip"
 }
 
 /** Message types. There is no message that asks the other side to read, open, run or install anything. */
@@ -36,6 +37,8 @@ object MessageType {
     const val DONE = "done"
     const val BYE = "bye"
     const val ERROR = "error"
+    const val CLIP = "clip"
+    const val CLIP_OK = "clip-ok"
 }
 
 object Reasons {
@@ -53,6 +56,7 @@ object Reasons {
     const val BAD_TOKEN = "bad-token"
     const val VERSION = "version"
     const val PROTOCOL = "protocol"
+    const val CLIPBOARD_OFF = "clipboard-off"
 
     fun describe(code: String?): String = when (code) {
         DECLINED -> "Declined on the other device."
@@ -68,6 +72,7 @@ object Reasons {
         UNKNOWN_DEVICE -> "The other device doesn't trust this one anymore. Pair again."
         BAD_TOKEN -> "This pairing code has expired or was already used. Show a new one on the PC."
         VERSION -> "The other device runs an incompatible version of ClickDrop."
+        CLIPBOARD_OFF -> "The other device doesn't accept copied items from this one. Turn it on in its Devices list."
         "unreachable" -> "Can't reach the other device. Check that both are on the same Wi-Fi."
         "paused" -> "ClickDrop is paused on this device."
         "not-paired" -> "This device isn't paired."
@@ -96,6 +101,7 @@ data class Message(
     @SerialName("held") val held: Boolean? = null,
     @SerialName("saved") val saved: String? = null,
     @SerialName("code") val code: String? = null,
+    @SerialName("mime") val mime: String? = null,
 ) {
     companion object {
         fun of(type: String) = Message(t = type)

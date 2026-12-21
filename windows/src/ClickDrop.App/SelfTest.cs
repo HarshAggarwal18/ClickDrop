@@ -69,6 +69,14 @@ public static class SelfTest
         }
         try
         {
+            RunClipChecks();
+        }
+        catch (Exception e)
+        {
+            Fail("clipboard checks crashed: " + e);
+        }
+        try
+        {
             await RenderScreensAsync(outDir);
         }
         catch (Exception e)
@@ -237,6 +245,48 @@ public static class SelfTest
         Check(Settings.Load().Shortcuts.Count == 0, "going back to the defaults leaves nothing custom behind");
     }
 
+    private static void RunClipChecks()
+    {
+        var text = new ClipItem(ClipKind.Text, "héllo from the phone ✓\nline 2", null, null, "pin", "Galaxy S24", DateTimeOffset.UtcNow);
+        Check(ClipboardBridge.Write(text) && ClipboardBridge.Read()?.Text == text.Text, "shared text lands on the PC clipboard unchanged");
+
+        var marked = new DataObject(DataFormats.UnicodeText, "hunter2");
+        marked.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
+        Clipboard.SetDataObject(marked, true);
+        Check(ClipboardBridge.Read()?.Sensitive == true, "a password its app marked private is recognised (not sent)");
+        var noHistory = new DataObject(DataFormats.UnicodeText, "one-time code 482915");
+        noHistory.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
+        Clipboard.SetDataObject(noHistory, true);
+        Check(ClipboardBridge.Read()?.Sensitive == true, "an item kept out of Windows clipboard history is recognised (not sent)");
+        Clipboard.SetText("ordinary text");
+        Check(ClipboardBridge.Read() is { Sensitive: false, Kind: ClipKind.Text }, "ordinary copied text can be sent");
+        Clipboard.SetText("https://example.com/paper");
+        Check(ClipboardBridge.Read()?.Kind == ClipKind.Link, "a copied web address is sent as a link");
+
+        var bitmap = new RenderTargetBitmap(64, 48, 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen()) dc.DrawRectangle(Brushes.Orange, null, new Rect(0, 0, 64, 48));
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var png = new MemoryStream();
+        encoder.Save(png);
+        var image = new ClipItem(ClipKind.Image, null, png.ToArray(), "image/png", "pin", "Galaxy S24", DateTimeOffset.UtcNow);
+        PcClip? back = ClipboardBridge.Write(image) ? ClipboardBridge.Read() : null;
+        Check(back?.Kind == ClipKind.Image && ClipRules.ImageMime(back.Png!) == "image/png", "a shared image lands on the clipboard and can be sent back");
+
+        Check(ClipText.DescribeLink("https://www.\u0430pple.com/login").Contains("xn--"), "a look-alike web address shows its real (xn--) form");
+        Check(ClipText.DescribeLink("http://example.com/").StartsWith("Not secure"), "an http link is labelled not secure");
+
+        var app = new AppController(Application.Current.Dispatcher);
+        app.OnClip(text with { ReceivedAt = DateTimeOffset.UtcNow.AddMinutes(-3) });
+        Check(app.IsExpired(app.LatestClip!), "an item older than its time limit is expired (never pasted)");
+        app.OnClip(text);
+        Check(!app.IsExpired(app.LatestClip!), "a fresh item can be pasted");
+        Check(app.ClipHistory.Count == 0, "history stays empty unless you turn it on");
+        app.Capsule().Hide();
+    }
+
     private static async Task RenderScreensAsync(string outDir)
     {
         var app = new AppController(Application.Current.Dispatcher);
@@ -274,6 +324,9 @@ public static class SelfTest
             app.Trust.Upsert(galaxy);
             if (app.TransferItems.Count == 0) SeedTransfers(app, galaxy);
             await Idle();
+            var link = new ClipItem(ClipKind.Link, "https://www.nature.com/articles/s41586-026-0412", null, null, galaxy.Pin, galaxy.Name,
+                DateTimeOffset.UtcNow.AddSeconds(-40));
+            app.OnClip(link);
             var main = new MainWindow(app);
             await Capture(main, Path.Combine(outDir, $"05-home-{suffix}.png"), dark);
             main.SelectTab(1);
@@ -305,6 +358,14 @@ public static class SelfTest
             await Capture(capsule, Path.Combine(outDir, $"09-capsule-approval-{suffix}.png"), dark, desktop: true);
             answer.TrySetResult(false);
             await Idle();
+
+            // A link shared from the phone, and the guard before pasting several lines into a terminal.
+            app.OnClip(link);
+            await Capture(capsule, Path.Combine(outDir, $"11-clip-link-{suffix}.png"), dark, desktop: true);
+            capsule.ShowActions(Mood.Review, "Paste 3 lines into PowerShell?",
+                "Each line can run as a command. Check it first: " + ClipText.Preview("cd project\ngit pull\nnpm run build"), null,
+                ("Cancel", () => { }, false), ("Paste", () => { }, true));
+            await Capture(capsule, Path.Combine(outDir, $"12-clip-guard-{suffix}.png"), dark, desktop: true);
             capsule.Hide();
         }
         Pass("all screens rendered");

@@ -154,6 +154,21 @@ public partial class Capsule : Window
         }), TaskScheduler.Default);
     }
 
+    /// <summary>A short message with buttons, for copied items and links. Each button closes the capsule after its action.</summary>
+    public void ShowActions(Mood mood, string title, string detail, TimeSpan? autoHide, params (string Text, Action Click, bool Primary)[] buttons)
+    {
+        if (_approvalVisible) return;
+        _transferId = null;
+        Buttons.Children.Clear();
+        SetLook(mood, verified: false);
+        TitleText.Text = title;
+        DetailText.Text = detail;
+        SetRing(null);
+        foreach ((string text, Action click, bool primary) in buttons)
+            AddButton(text, () => { FadeOut(); click(); }, primary);
+        Present(autoHide);
+    }
+
     private void AddButton(string text, Action click, bool primary = false)
     {
         var b = new Button { Content = text, Style = (Style)FindResource("PillButton") };

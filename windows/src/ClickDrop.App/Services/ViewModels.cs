@@ -57,6 +57,8 @@ public static class Format
 
     public static string FileCount(int count) => count == 1 ? "1 file" : $"{count} files";
 
+    public static string Minutes(TimeSpan t) => t.TotalMinutes <= 1 ? "1 minute" : $"{(int)t.TotalMinutes} minutes";
+
     /// <summary>Groups a device ID for reading aloud: "1a2b 3c4d 5e6f 7a8b".</summary>
     public static string ShortId(string pin)
     {
@@ -274,9 +276,26 @@ public sealed class DeviceItem : Observable
 
     public event Action<DeviceItem, bool>? AutoReceiveChanged;
 
+    private bool _clipboard;
+
+    /// <summary>Accept copied text, links and images from this device. Two-way bound to the switch.</summary>
+    public bool Clipboard
+    {
+        get => _clipboard;
+        set
+        {
+            if (_clipboard == value) return;
+            Set(ref _clipboard, value);
+            ClipboardChanged?.Invoke(this, value);
+        }
+    }
+
+    public event Action<DeviceItem, bool>? ClipboardChanged;
+
     public void Refresh(TrustedDevice device)
     {
         _autoReceive = device.AutoReceive;
+        _clipboard = device.Clipboard;
         Subtitle = $"Paired {device.PairedAt.LocalDateTime:d MMM yyyy} · Last seen {Format.Ago(device.LastSeen)}";
     }
 }
@@ -297,5 +316,26 @@ public static class PathText
         string full = Path.GetFullPath(path).TrimEnd('\\') + "\\";
         string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
         return full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>How copied text and links are shown: short, on one or two lines, with a link's real address visible.</summary>
+public static class ClipText
+{
+    public static string Preview(string text, int max = 90)
+    {
+        string flat = string.Join(" ", text.Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return flat.Length <= max ? $"“{flat}”" : $"“{flat[..max].TrimEnd()}…”";
+    }
+
+    /// <summary>The site in plain letters (look-alike characters shown as their xn-- form), then the rest of the address.</summary>
+    public static string DescribeLink(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? u)) return url;
+        string host = u.IdnHost;
+        if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) host = host[4..];
+        string rest = u.PathAndQuery == "/" ? "" : u.PathAndQuery;
+        if (rest.Length > 60) rest = rest[..60] + "…";
+        return (u.Scheme == "http" ? "Not secure · " : "") + host + rest;
     }
 }

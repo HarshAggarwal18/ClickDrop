@@ -57,6 +57,10 @@ public sealed class Settings
     [JsonPropertyName("preferredDevice")] public string? PreferredDevice { get; set; }
     /// <summary>"send", "pause", "received" → "Ctrl+Alt+S" or "off". Missing means the default.</summary>
     [JsonPropertyName("shortcuts")] public Dictionary<string, string> Shortcuts { get; set; } = new();
+    /// <summary>Minutes a copied item from the phone stays pasteable.</summary>
+    [JsonPropertyName("clipMinutes")] public int ClipMinutes { get; set; } = 2;
+    /// <summary>Keep earlier copied items (text and links) while ClickDrop runs. Off by default; never saved to disk.</summary>
+    [JsonPropertyName("clipHistory")] public bool ClipHistory { get; set; }
 
     private static string FilePath => Path.Combine(AppPaths.Config, "settings.json");
 

@@ -71,6 +71,7 @@ public sealed class AppController : INodeHost, IDisposable
         Node.TransferChanged += s => _ui.BeginInvoke(() => OnTransferChanged(s));
         Node.Paired += d => _ui.BeginInvoke(() => OnPaired(d));
         Node.PairingFailed += reason => _ui.BeginInvoke(() => _pair?.ShowFailed(reason));
+        Node.ClipReceived += c => _ui.BeginInvoke(() => OnClip(c));
         Trust.Changed += () => _ui.BeginInvoke(RefreshDevices);
         _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => _ = CheckReachableAsync(), _ui);
         RefreshDevices();
@@ -181,6 +182,7 @@ public sealed class AppController : INodeHost, IDisposable
             {
                 item = new DeviceItem(d);
                 item.AutoReceiveChanged += (i, on) => Trust.Update(i.Pin, x => x.AutoReceive = on);
+                item.ClipboardChanged += (i, on) => SetClipboardAllowed(i.Pin, on);
                 Devices.Add(item);
             }
             else
@@ -516,6 +518,166 @@ public sealed class AppController : INodeHost, IDisposable
         }
     }
 
+    // ───────────────────────── copy here, paste there ─────────────────────────
+
+    /// <summary>The latest item shared from a phone. Only this one is ever pasted, and only until it expires.</summary>
+    public ClipItem? LatestClip { get; private set; }
+
+    /// <summary>Earlier text and links, newest first, when history is on. Kept in memory only.</summary>
+    public ObservableCollection<ClipItem> ClipHistory { get; } = new();
+
+    public event Action? ClipChanged;
+
+    public TimeSpan ClipLifetime => TimeSpan.FromMinutes(Math.Clamp(Settings.ClipMinutes, 1, 60));
+
+    public bool IsExpired(ClipItem c) => DateTimeOffset.UtcNow - c.ReceivedAt > ClipLifetime;
+
+    public void OnClip(ClipItem c)
+    {
+        LatestClip = c;
+        if (Settings.ClipHistory && c.Kind != ClipKind.Image)
+        {
+            ClipHistory.Insert(0, c);
+            while (ClipHistory.Count > 20) ClipHistory.RemoveAt(ClipHistory.Count - 1);
+        }
+        ClipChanged?.Invoke();
+        string paste = ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
+        switch (c.Kind)
+        {
+            case ClipKind.Link:
+                Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
+                    ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
+                break;
+            case ClipKind.Image:
+                Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(10),
+                    ("Copy", () => CopyClip(c), false));
+                break;
+            default:
+                Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
+                    ("Copy", () => CopyClip(c), false));
+                break;
+        }
+    }
+
+    public void CopyClip(ClipItem c)
+    {
+        if (!ClipboardBridge.Write(c)) Capsule().ShowMessage("Couldn't copy", "Another app is using the clipboard. Try again.", isError: true);
+    }
+
+    public void OpenLink(string url)
+    {
+        if (!ClipRules.IsLink(url)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception e) { Log.Error("Couldn't open a link", e); }
+    }
+
+    public void PasteFromPhone()
+    {
+        ClipItem? c = LatestClip;
+        if (c is null)
+        {
+            Capsule().ShowMessage("Nothing to paste yet",
+                "On your phone, copy something, then tap the ClickDrop tile or Share → ClickDrop.", isError: true);
+            return;
+        }
+        if (IsExpired(c))
+        {
+            Capsule().ShowMessage("That item has expired",
+                $"{c.FromName} shared it {Format.Ago(c.ReceivedAt)}; copied items last {Format.Minutes(ClipLifetime)}. Share it again from your phone.", isError: true);
+            return;
+        }
+        if (c.Kind != ClipKind.Image && ClipboardBridge.LineCount(c.Text!) > 1 && ClipboardBridge.ForegroundCommandRunner() is string runner)
+        {
+            int lines = ClipboardBridge.LineCount(c.Text!);
+            Capsule().ShowActions(Mood.Review, $"Paste {lines} lines into {runner}?",
+                "Each line can run as a command. Check it first: " + ClipText.Preview(c.Text!), TimeSpan.FromSeconds(20),
+                ("Cancel", () => { }, false), ("Paste", () => Paste(c), true));
+            return;
+        }
+        Paste(c);
+    }
+
+    private void Paste(ClipItem c)
+    {
+        if (!ClipboardBridge.Write(c))
+        {
+            Capsule().ShowMessage("Couldn't paste", "Another app is using the clipboard. Try again.", isError: true);
+            return;
+        }
+        Task.Run(ClipboardBridge.PasteIntoForeground);
+    }
+
+    public async Task SendClipboardAsync()
+    {
+        TrustedDevice? target = Target();
+        if (target is null)
+        {
+            Capsule().ShowMessage("No phone paired yet", "Pair your phone first: it only takes a scan.", isError: true);
+            ShowPairing();
+            return;
+        }
+        if (Node.IsPaused)
+        {
+            Capsule().ShowMessage("ClickDrop is paused", $"{ResumeHint()}, then send again.", isError: true);
+            return;
+        }
+        PcClip? clip = ClipboardBridge.Read();
+        if (clip is null)
+        {
+            Capsule().ShowMessage("Nothing copied", "Copy text, a link or an image first, then press the shortcut again.", isError: true);
+            return;
+        }
+        if (clip.Sensitive)
+        {
+            Capsule().ShowMessage("Not sent: marked private",
+                "The app you copied from marked this as private (usually a password manager), so ClickDrop didn't send it.", isError: true);
+            return;
+        }
+        if (clip.Files is { Count: > 0 } files)
+        {
+            SendFiles(files);
+            return;
+        }
+        Capsule().ShowActions(Mood.Fly, $"Sending to {target.Name}…", clip.Text is string t ? ClipText.Preview(t) : "Image", null);
+        try
+        {
+            await Node.SendClipAsync(target.Pin, clip.Kind, clip.Text, clip.Png);
+            Capsule().ShowMessage($"Sent to {target.Name}", "On your phone, tap Copy in the ClickDrop notification.", isError: false);
+        }
+        catch (ClickDropException e)
+        {
+            Capsule().ShowMessage("Couldn't send", e.Message, isError: true);
+        }
+        catch (ArgumentException e)
+        {
+            Capsule().ShowMessage("Couldn't send", e.Message, isError: true);
+        }
+    }
+
+    public void SetClipHistory(bool on)
+    {
+        Settings.ClipHistory = on;
+        if (!on) ClipHistory.Clear();
+        SaveSettings();
+        ClipChanged?.Invoke();
+    }
+
+    public void SetClipMinutes(int minutes)
+    {
+        Settings.ClipMinutes = minutes;
+        SaveSettings();
+        ClipChanged?.Invoke();
+    }
+
+    public void ClearClips()
+    {
+        LatestClip = null;
+        ClipHistory.Clear();
+        ClipChanged?.Invoke();
+    }
+
+    public void SetClipboardAllowed(string pin, bool allowed) => Trust.Update(pin, d => d.Clipboard = allowed);
+
     // ───────────────────────── shortcuts ─────────────────────────
 
     private bool _shortcutsSuspended;
@@ -534,6 +696,8 @@ public sealed class AppController : INodeHost, IDisposable
     {
         ShortcutAction.Send => SendFromExplorer,
         ShortcutAction.Pause => () => _ = TogglePauseAsync(),
+        ShortcutAction.PasteFromPhone => PasteFromPhone,
+        ShortcutAction.SendClipboard => () => _ = SendClipboardAsync(),
         _ => OpenReceivedFolder,
     };
 

@@ -62,6 +62,8 @@ public static class Program
                     return await PairAsync(state, opts);
                 case "send":
                     return await SendAsync(state, opts, rest);
+                case "clip":
+                    return await ClipAsync(state, opts);
                 default:
                     Console.Error.WriteLine("unknown command");
                     return 2;
@@ -100,6 +102,9 @@ public static class Program
             Console.WriteLine($"TRANSFER {s.State}");
         };
         node.Paired += d => Console.WriteLine($"PAIRED {d.Pin} {d.Name}");
+        node.ClipReceived += c => Console.WriteLine(c.Kind == ClipKind.Image
+            ? $"CLIP image {c.Mime} {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(c.Image!))}"
+            : $"CLIP {ClipItem.KindName(c.Kind)} {Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(c.Text!))}");
         node.PairingFailed += m => Console.WriteLine($"PAIRFAILED {m}");
         await node.StartAsync();
         Console.WriteLine($"LISTENING {node.Port}");
@@ -147,6 +152,27 @@ public static class Program
         long bytes = result.Files.Where(f => f.State == FileState.Done).Sum(f => f.Size);
         Console.WriteLine($"TRANSFER {result.State} {bytes} bytes in {seconds:F2}s ({bytes / Math.Max(seconds, 0.001) / 1e6:F1} MB/s) {result.Error}");
         return result.State == TransferState.Done ? 0 : 1;
+    }
+
+    /// <summary>clip &lt;state&gt; --to PIN (--text BASE64 | --image PATH): shares one copied item.</summary>
+    private static async Task<int> ClipAsync(string state, Dictionary<string, string> opts)
+    {
+        using DeviceIdentity id = LoadIdentity(state);
+        var trust = new TrustStore(Path.Combine(state, "devices.json"));
+        string pin = opts.TryGetValue("to", out string? to) ? to : trust.All().First().Pin;
+        var options = new NodeOptions { DeviceName = opts.GetValueOrDefault("name", "cli-pc"), EnableDiscovery = false, Port = 0 };
+        await using var node = new ClickDropNode(options, id, trust, new FolderReceiveStorage(Path.GetTempPath()), new AutoHost(true, true, true));
+        if (opts.TryGetValue("image", out string? image))
+        {
+            await node.SendClipAsync(pin, ClipKind.Image, null, File.ReadAllBytes(image));
+        }
+        else
+        {
+            string text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(opts["text"]));
+            await node.SendClipAsync(pin, ClipRules.KindOfText(text), text, null);
+        }
+        Console.WriteLine("CLIPSENT");
+        return 0;
     }
 
     private static DeviceIdentity LoadIdentity(string state) =>

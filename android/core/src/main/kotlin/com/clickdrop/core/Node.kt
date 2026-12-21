@@ -386,6 +386,7 @@ class ClickDropNode(
             trust.recordAddress(peer.pin, ch.remote.address.hostAddress!!, hello.port ?: 0)
             f.writeMessage(hello(null))
             if (hello.purpose == ProtocolInfo.PURPOSE_SEND) receiveTransfer(ch, trust.find(peer.pin) ?: peer)
+            else if (hello.purpose == ProtocolInfo.PURPOSE_CLIP) receiveClip(ch, trust.find(peer.pin) ?: peer)
         }
     }
 
@@ -593,6 +594,113 @@ class ClickDropNode(
             }
         }
         return winner
+    }
+
+    // ───────────── clipboard ─────────────
+
+    private val clipTimes = ConcurrentHashMap<String, ArrayDeque<Long>>()
+    private val clipListeners = CopyOnWriteArrayList<(ClipItem) -> Unit>()
+
+    /** Called on a background thread when a paired device shares text, a link or an image. */
+    fun addClipListener(l: (ClipItem) -> Unit) { clipListeners.add(l) }
+    fun removeClipListener(l: (ClipItem) -> Unit) { clipListeners.remove(l) }
+
+    /**
+     * Sends one copied item on its own connection, so it isn't stuck behind a large file transfer.
+     * Throws [ClickDropException] with a code from [Reasons] when it can't be delivered.
+     */
+    fun sendClip(peerPin: String, kind: ClipKind, text: String?, image: ByteArray?) {
+        val peer = trust.find(peerPin) ?: throw ClickDropException("not-paired", Reasons.describe("not-paired"))
+        if (isPaused) throw ClickDropException("paused", Reasons.describe("paused"))
+        var k = kind
+        val payload: ByteArray
+        var mime: String? = null
+        if (k == ClipKind.IMAGE) {
+            payload = requireNotNull(image)
+            mime = ClipRules.imageMime(payload) ?: throw IllegalArgumentException("Only PNG and JPEG images can be shared.")
+            if (payload.size > ClipRules.MAX_IMAGE_BYTES) throw ClickDropException(Reasons.TOO_LARGE, "This image is too large to share as a copy. Send it as a file.")
+        } else {
+            require(!text.isNullOrEmpty()) { "Nothing to share." }
+            if (k == ClipKind.LINK && !ClipRules.isLink(text)) k = ClipKind.TEXT
+            payload = (if (k == ClipKind.LINK) text.trim() else text).toByteArray(Charsets.UTF_8)
+            if (payload.size > ClipRules.MAX_TEXT_BYTES) throw ClickDropException(Reasons.TOO_LARGE, "This text is too long to share as a copy. Send it as a file.")
+        }
+        val ch = connectToPeer(peer) ?: throw ClickDropException("unreachable", Reasons.describe("unreachable"))
+        ch.use {
+            try {
+                ch.readTimeoutMs = 15_000
+                val f = ch.frames
+                f.writeMessage(hello(ProtocolInfo.PURPOSE_CLIP))
+                f.expect(MessageType.HELLO)
+                f.writeMessage(Message(t = MessageType.CLIP, kind = k.wire, size = payload.size.toLong(), mime = mime, sha256 = sha256Hex(payload)))
+                val buffer = ByteArray(FrameStream.HEADER_SIZE + ProtocolInfo.SEND_CHUNK)
+                var offset = 0
+                while (offset < payload.size) {
+                    val n = minOf(ProtocolInfo.SEND_CHUNK, payload.size - offset)
+                    System.arraycopy(payload, offset, buffer, FrameStream.HEADER_SIZE, n)
+                    f.writeDataFrame(buffer, n)
+                    offset += n
+                }
+                f.writeEndOfFile()
+                f.expect(MessageType.CLIP_OK)
+                trust.recordAddress(peer.pin, ch.remote.address.hostAddress!!, ch.remote.port)
+            } catch (e: RemoteErrorException) {
+                throw ClickDropException(e.code, Reasons.describe(e.code))
+            } catch (e: ClickDropException) {
+                throw e
+            } catch (e: Exception) {
+                throw ClickDropException("unreachable", Reasons.describe("unreachable"))
+            }
+        }
+    }
+
+    private fun receiveClip(ch: SecureChannel, peer: TrustedDevice) {
+        val f = ch.frames
+        if (!peer.clipboard) { trySend(f, Message.fail(Reasons.CLIPBOARD_OFF)); return }
+        if (isClipBurst(peer.pin)) { trySend(f, Message.fail(Reasons.TOO_MANY)); return }
+        val clip = f.expect(MessageType.CLIP)
+        var kind = ClipKind.fromWire(clip.kind) ?: throw ProtocolException("Unknown clip kind")
+        val limit = if (kind == ClipKind.IMAGE) ClipRules.MAX_IMAGE_BYTES else ClipRules.MAX_TEXT_BYTES
+        val size = clip.size
+        if (size == null || size <= 0 || size > limit) { trySend(f, Message.fail(Reasons.TOO_LARGE)); return }
+        val data = ByteArray(size.toInt())
+        var received = 0
+        ch.readTimeoutMs = options.idleTimeoutMs
+        while (true) {
+            val (type, length) = f.readHeader()
+            if (type == FrameType.END_OF_FILE) break
+            if (type != FrameType.DATA || received + length > size) throw ProtocolException("Bad clip data")
+            val chunk = ByteArray(length)
+            f.readPayload(chunk, length)
+            System.arraycopy(chunk, 0, data, received, length)
+            received += length
+        }
+        if (received.toLong() != size || clip.sha256 != sha256Hex(data)) { trySend(f, Message.fail(Reasons.HASH_MISMATCH)); return }
+        val item = if (kind == ClipKind.IMAGE) {
+            val mime = ClipRules.imageMime(data)
+            if (mime == null) { trySend(f, Message.fail(Reasons.BLOCKED_TYPE)); return }
+            ClipItem(kind, null, data, mime, peer.pin, peer.name, System.currentTimeMillis())
+        } else {
+            val text = try {
+                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
+            } catch (e: java.nio.charset.CharacterCodingException) {
+                throw ProtocolException("Clip text isn't UTF-8")
+            }
+            if (kind == ClipKind.LINK && !ClipRules.isLink(text)) kind = ClipKind.TEXT
+            ClipItem(kind, if (kind == ClipKind.LINK) text.trim() else text, null, null, peer.pin, peer.name, System.currentTimeMillis())
+        }
+        f.writeMessage(Message.of(MessageType.CLIP_OK))
+        clipListeners.forEach { runCatching { it(item) } }
+    }
+
+    private fun isClipBurst(pin: String): Boolean {
+        val q = clipTimes.getOrPut(pin) { ArrayDeque() }
+        synchronized(q) {
+            val now = System.currentTimeMillis()
+            while (q.isNotEmpty() && now - q.peekFirst() > 60_000) q.pollFirst()
+            q.addLast(now)
+            return q.size > ClipRules.MAX_PER_MINUTE
+        }
     }
 
     // ───────────── helpers ─────────────

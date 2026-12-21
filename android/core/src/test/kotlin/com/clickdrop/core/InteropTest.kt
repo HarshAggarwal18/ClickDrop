@@ -96,6 +96,22 @@ class InteropTest {
         assertEquals(TestSupport.sha(video), TestSupport.sha(File(phone.inbox, "Trip-2026.mp4")))
         assertFalse(File(phone.inbox, "update.apk").exists())
 
+        // Clipboard both ways: a link from the phone, text and an image from the PC.
+        phone.node.sendClip(pcDevice.pin, ClipKind.LINK, "https://example.com/paper?id=7", null)
+        val clipLine = pcOut.next("CLIP").split(' ')
+        assertEquals("link", clipLine[1])
+        assertEquals("https://example.com/paper?id=7", String(java.util.Base64.getDecoder().decode(clipLine[2]), Charsets.UTF_8))
+        val clips = java.util.concurrent.LinkedBlockingQueue<ClipItem>()
+        phone.node.addClipListener { clips.add(it) }
+        val text = "Line one\nलाइन दो ✓"
+        run("clip", pcState, "--to", phone.identity.pin, "--text", java.util.Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8)))
+        assertEquals(text, clips.poll(10, java.util.concurrent.TimeUnit.SECONDS)?.text)
+        val png = TestSupport.randomFile(File(root, "pc-out"), "shot.png", 200_000, byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        run("clip", pcState, "--to", phone.identity.pin, "--image", png.path)
+        val image = clips.poll(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("image/png", image?.mime)
+        assertTrue(png.readBytes().contentEquals(image!!.image!!))
+
         phone.node.shutdown()
     }
 

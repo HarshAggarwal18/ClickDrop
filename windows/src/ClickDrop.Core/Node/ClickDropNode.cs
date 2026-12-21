@@ -22,7 +22,7 @@ namespace ClickDrop.Core.Node;
 /// One ClickDrop device: listens for paired devices, pairs with new ones, sends and receives files.
 /// Everything that needs a person goes through <see cref="INodeHost"/>.
 /// </summary>
-public sealed class ClickDropNode : IAsyncDisposable
+public sealed partial class ClickDropNode : IAsyncDisposable
 {
     private readonly NodeOptions _options;
     private readonly DeviceIdentity _identity;
@@ -497,6 +497,8 @@ public sealed class ClickDropNode : IAsyncDisposable
 
         if (hello.Purpose == ProtocolInfo.PurposeSend)
             await ReceiveTransferAsync(channel, _trust.Find(peer.Pin) ?? peer, runToken).ConfigureAwait(false);
+        else if (hello.Purpose == ProtocolInfo.PurposeClip)
+            await ReceiveClipAsync(channel, _trust.Find(peer.Pin) ?? peer, runToken).ConfigureAwait(false);
     }
 
     private async Task HandlePairingAsync(SecureChannel channel, Message hello, CancellationToken runToken)

@@ -10,6 +10,8 @@ public enum ShortcutAction
     Send = 1,
     Pause = 2,
     Received = 3,
+    PasteFromPhone = 4,
+    SendClipboard = 5,
 }
 
 /// <summary>A system-wide key combination, such as Ctrl+Alt+S. Stored in settings as that text.</summary>
@@ -92,12 +94,17 @@ public readonly record struct Shortcut(ModifierKeys Modifiers, Key Key)
 
 public static class ShortcutInfo
 {
-    public static readonly ShortcutAction[] All = { ShortcutAction.Send, ShortcutAction.Pause, ShortcutAction.Received };
+    public static readonly ShortcutAction[] All =
+    {
+        ShortcutAction.Send, ShortcutAction.SendClipboard, ShortcutAction.PasteFromPhone, ShortcutAction.Pause, ShortcutAction.Received,
+    };
 
     public static string SettingName(ShortcutAction a) => a switch
     {
         ShortcutAction.Send => "send",
         ShortcutAction.Pause => "pause",
+        ShortcutAction.PasteFromPhone => "paste",
+        ShortcutAction.SendClipboard => "clipboard",
         _ => "received",
     };
 
@@ -105,6 +112,8 @@ public static class ShortcutInfo
     {
         ShortcutAction.Send => "Send files selected in File Explorer",
         ShortcutAction.Pause => "Pause or resume all connections",
+        ShortcutAction.PasteFromPhone => "Paste what you shared from your phone",
+        ShortcutAction.SendClipboard => "Send what you copied on this PC to your phone",
         _ => "Open received files",
     };
 
@@ -112,6 +121,8 @@ public static class ShortcutInfo
     {
         ShortcutAction.Send => Key.S,
         ShortcutAction.Pause => Key.X,
+        ShortcutAction.PasteFromPhone => Key.V,
+        ShortcutAction.SendClipboard => Key.C,
         _ => Key.R,
     });
 
@@ -132,6 +143,8 @@ public static class ShortcutInfo
         {
             ShortcutAction.Send => new[] { Key.D, Key.E, Key.Q, Key.F9 },
             ShortcutAction.Pause => new[] { Key.P, Key.F10, Key.Q },
+            ShortcutAction.PasteFromPhone => new[] { Key.B, Key.F7, Key.G },
+            ShortcutAction.SendClipboard => new[] { Key.K, Key.F8, Key.H },
             _ => new[] { Key.O, Key.F11, Key.J },
         };
         foreach (Key k in others)

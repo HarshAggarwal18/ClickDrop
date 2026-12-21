@@ -234,7 +234,7 @@ public sealed class NodeTests : IAsyncLifetime
         Assert.True(condition());
     }
 
-    private sealed class Device : IAsyncDisposable
+    internal sealed class Device : IAsyncDisposable
     {
         public required ClickDropNode Node { get; init; }
         public required TestHost Host { get; init; }
@@ -262,7 +262,7 @@ public sealed class NodeTests : IAsyncLifetime
         }
     }
 
-    private sealed class TestHost : INodeHost
+    internal sealed class TestHost : INodeHost
     {
         public PairingDecision? PairingDecision { get; set; } = new(true);
         public string? LastPairingCode { get; private set; }

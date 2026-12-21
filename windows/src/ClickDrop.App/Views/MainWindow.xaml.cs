@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ClickDrop.App.Services;
+using ClickDrop.Core.Node;
 using ClickDrop.Core.Trust;
 
 namespace ClickDrop.App.Views;
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
 {
     private readonly AppController _app;
     private bool _updatingPicker;
+    private readonly System.Windows.Threading.DispatcherTimer _clipTimer;
 
     public MainWindow(AppController app)
     {
@@ -33,15 +35,25 @@ public partial class MainWindow : Window
         VersionText.Text = $"ClickDrop {version} · works on your local network only";
         BuildShortcuts();
         Zippy.Float(HeroMascot);
+        foreach (int m in new[] { 1, 2, 5, 10 }) ClipMinutesPicker.Items.Add(new ComboBoxItem { Content = m == 1 ? "1 minute" : $"{m} minutes", Tag = m });
+        ClipMinutesPicker.SelectedItem = ClipMinutesPicker.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == _app.Settings.ClipMinutes)
+                                         ?? ClipMinutesPicker.Items[1];
+        ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
+        RefreshClip();
+        _clipTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(15), System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => RefreshClip(), Dispatcher);
 
         _app.StateChanged += Refresh;
         _app.ShortcutsChanged += BuildShortcuts;
+        _app.ClipChanged += RefreshClip;
         _app.TransferItems.CollectionChanged += (_, _) => RefreshTransfers();
         _app.Devices.CollectionChanged += (_, _) => Refresh();
         Closed += (_, _) =>
         {
             _app.StateChanged -= Refresh;
             _app.ShortcutsChanged -= BuildShortcuts;
+            _app.ClipChanged -= RefreshClip;
+            _clipTimer.Stop();
         };
 
         DragEnter += OnDragOver;
@@ -177,6 +189,73 @@ public partial class MainWindow : Window
         BannerButton.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
         if (button is not null) BannerButton.Content = button;
     }
+
+    // ───────────────────────── clipboard ─────────────────────────
+
+    /// <summary>The latest item from the phone, its age, and (with history on) earlier text and links.</summary>
+    private void RefreshClip()
+    {
+        ClipButtons.Children.Clear();
+        ClipHistoryList.Children.Clear();
+        string? paste = _app.ShortcutFor(ShortcutAction.PasteFromPhone)?.ToString();
+        string? send = _app.ShortcutFor(ShortcutAction.SendClipboard)?.ToString();
+        SendClipButton.ToolTip = send is null ? null : $"Shortcut: {send}";
+        ClipItem? c = _app.LatestClip;
+        if (c is null)
+        {
+            ClipGlyph.Text = "\uE77F";
+            ClipTitle.Text = "Nothing shared from your phone yet";
+            ClipDetail.Text = "On the phone, copy something and tap the ClickDrop tile, or Share → ClickDrop." +
+                              (paste is null ? "" : $" Then press {paste} here to paste it.");
+            return;
+        }
+        bool expired = _app.IsExpired(c);
+        ClipGlyph.Text = c.Kind switch { ClipKind.Link => "\uE71B", ClipKind.Image => "\uEB9F", _ => "\uE8C8" };
+        ClipTitle.Text = c.Kind switch
+        {
+            ClipKind.Link => ClipText.DescribeLink(c.Text!),
+            ClipKind.Image => $"Image · {Format.Bytes(c.Image!.Length)}",
+            _ => ClipText.Preview(c.Text!, 120),
+        };
+        ClipDetail.Text = $"From {c.FromName} · {Format.Ago(c.ReceivedAt)} · " +
+                          (expired ? "expired, share it again to paste" : paste is null ? "ready to paste" : $"press {paste} to paste");
+        ClipDetail.SetResourceReference(TextBlock.ForegroundProperty, expired ? "SubtleTextBrush" : "VerifiedTextBrush");
+        ClipButtons.Children.Add(RowButton("Copy", () => _app.CopyClip(c)));
+        if (c.Kind == ClipKind.Link) ClipButtons.Children.Add(RowButton("Open", () => _app.OpenLink(c.Text!)));
+        ClipButtons.Children.Add(RowButton("Clear", _app.ClearClips));
+
+        foreach (ClipItem old in _app.ClipHistory.Where(h => !ReferenceEquals(h, c)).Take(5))
+        {
+            var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock
+            {
+                Text = (old.Kind == ClipKind.Link ? ClipText.DescribeLink(old.Text!) : ClipText.Preview(old.Text!, 80)) + "  ·  " + Format.Ago(old.ReceivedAt),
+                Style = (Style)FindResource("Secondary"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+            });
+            Button copy = RowButton("Copy", () => _app.CopyClip(old));
+            Grid.SetColumn(copy, 1);
+            row.Children.Add(copy);
+            ClipHistoryList.Children.Add(row);
+        }
+    }
+
+    private Button RowButton(string text, Action click)
+    {
+        var b = new Button { Content = text, Style = (Style)FindResource("RowButton"), Margin = new Thickness(6, 0, 0, 0) };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    private void OnSendClipboard(object sender, RoutedEventArgs e) => _ = _app.SendClipboardAsync();
+
+    private void OnClipMinutesPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (ClipMinutesPicker.SelectedItem is ComboBoxItem { Tag: int m } && m != _app.Settings.ClipMinutes) _app.SetClipMinutes(m);
+    }
+
+    private void OnClipHistoryToggled(object sender, RoutedEventArgs e) => _app.SetClipHistory(ClipHistorySwitch.IsChecked == true);
 
     private void BuildShortcuts()
     {

@@ -17,6 +17,8 @@ data class TrustedDevice(
     @SerialName("addresses") val addresses: List<String> = emptyList(),
     /** Receive files from this device without asking each time. */
     @SerialName("autoReceive") val autoReceive: Boolean = false,
+    /** Accept copied text, links and images from this device. */
+    @SerialName("clipboard") val clipboard: Boolean = true,
     @SerialName("pairedAt") val pairedAt: Long = System.currentTimeMillis(),
     @SerialName("lastSeen") val lastSeen: Long? = null,
 ) {

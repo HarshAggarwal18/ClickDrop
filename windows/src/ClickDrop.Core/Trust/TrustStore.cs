@@ -21,6 +21,9 @@ public sealed class TrustedDevice
     /// <summary>Receive files from this device without asking each time.</summary>
     [JsonPropertyName("autoReceive")] public bool AutoReceive { get; set; }
 
+    /// <summary>Accept copied text, links and images from this device.</summary>
+    [JsonPropertyName("clipboard")] public bool Clipboard { get; set; } = true;
+
     [JsonPropertyName("pairedAt")] public DateTimeOffset PairedAt { get; set; }
     [JsonPropertyName("lastSeen")] public DateTimeOffset? LastSeen { get; set; }
 
@@ -29,7 +32,7 @@ public sealed class TrustedDevice
     public TrustedDevice Clone() => new()
     {
         Pin = Pin, Name = Name, Kind = Kind, Port = Port, Addresses = new List<string>(Addresses),
-        AutoReceive = AutoReceive, PairedAt = PairedAt, LastSeen = LastSeen,
+        AutoReceive = AutoReceive, Clipboard = Clipboard, PairedAt = PairedAt, LastSeen = LastSeen,
     };
 }
 
