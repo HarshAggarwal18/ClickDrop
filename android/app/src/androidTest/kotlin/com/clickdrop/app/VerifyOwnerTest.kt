@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Turning on browsing asks for the fingerprint or screen lock. On 1.0 this crashed the app
- * (the fingerprint permission was missing). With a PIN set, the prompt must open, and backing
- * out of it must report "not confirmed" without the app closing.
+ * (the fingerprint permission was missing). With a PIN set, the prompt must open, accept the
+ * PIN, and report success, with the app still running.
  */
 @RunWith(AndroidJUnit4::class)
 class VerifyOwnerTest {
@@ -25,7 +25,7 @@ class VerifyOwnerTest {
         ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
 
     @Test
-    fun fingerprintPromptOpensAndBackingOutDoesNotCrash() {
+    fun fingerprintPromptOpensAndAcceptsTheScreenPin() {
         shell("locksettings set-pin 1357")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -33,10 +33,15 @@ class VerifyOwnerTest {
                 val answered = CountDownLatch(1)
                 var result: String? = "none"
                 scenario.onActivity { it.verifyOwner("Let your PC browse this phone") { r -> result = r; answered.countDown() } }
-                Thread.sleep(2500)
-                shell("input keyevent 4")
-                assertTrue("The prompt never answered", answered.await(15, TimeUnit.SECONDS))
-                assertTrue("Unexpected answer: $result", result?.startsWith("Not confirmed") == true)
+                Thread.sleep(3000)
+                shell("uiautomator dump /data/local/tmp/verify-ui.xml")
+                val screen = shell("cat /data/local/tmp/verify-ui.xml")
+                val texts = Regex("text=\"([^\"]+)\"").findAll(screen).map { it.groupValues[1] }.toList()
+                // Unlock it the way a person would: type the screen PIN.
+                shell("input text 1357")
+                shell("input keyevent 66")
+                assertTrue("The prompt never answered. On screen: $texts", answered.await(20, TimeUnit.SECONDS))
+                assertEquals("Confirmed with the screen PIN (on screen was $texts)", null, result)
                 Thread.sleep(500)
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
             }
