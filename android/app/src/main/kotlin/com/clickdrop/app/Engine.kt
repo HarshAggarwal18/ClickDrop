@@ -512,7 +512,7 @@ class Engine(private val context: Context) : NodeHost {
                     else -> return@execute
                 }
                 _reach.value = Reach.REACHABLE
-                done(true, "$what sent to ${peer.name}. Paste on the PC with Ctrl+Shift+V.")
+                done(true, "$what is on ${peer.name}'s clipboard. Paste with Ctrl+V.")
             } catch (e: ClickDropException) {
                 if (e.code == "unreachable") _reach.value = Reach.UNREACHABLE
                 done(false, e.message ?: Reasons.describe(e.code))

@@ -321,6 +321,7 @@ public static class SelfTest
         box.Clear();
         box.Focus();
         var paster = new AppController(Application.Current.Dispatcher);
+        paster.SetPhoneToClipboard(false); // this check is about the shortcut alone
         paster.OnClip(new ClipItem(ClipKind.Text, "text from the phone", null, null, "pin", "Galaxy S24", DateTimeOffset.UtcNow));
         paster.Capsule().Hide();
         window.Activate();
@@ -330,6 +331,12 @@ public static class SelfTest
         Pump(TimeSpan.FromMilliseconds(1800));
         Check(box.Text == "text from the phone", $"Ctrl+Shift+V pastes the phone's text (got \"{box.Text}\")");
         Check(ClipboardBridge.Read()?.Text == "my own PC copy", "after pasting, a normal Ctrl+V still pastes your own copy");
+
+        // With the default setting, text sent from the phone lands straight on the PC clipboard.
+        paster.SetPhoneToClipboard(true);
+        paster.OnClip(new ClipItem(ClipKind.Text, "shared from the phone", null, null, "pin", "Galaxy S24", DateTimeOffset.UtcNow));
+        paster.Capsule().Hide();
+        Check(ClipboardBridge.Read()?.Text == "shared from the phone", "text shared from the phone is on the PC clipboard right away (plain Ctrl+V)");
         paster.Dispose();
         window.Close();
 

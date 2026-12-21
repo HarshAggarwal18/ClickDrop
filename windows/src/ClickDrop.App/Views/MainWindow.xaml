@@ -470,6 +470,20 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Put text from my phone on this clipboard" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Text you send from the phone (Send to PC, Share → ClickDrop) is ready for a normal Ctrl + V. Off: paste it with the shortcut instead."
+                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="PhoneToClipboardSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Put text from my phone on this clipboard" Click="OnPhoneToClipboardToggled" />
+                        </Grid>
+                        <Border Style="{StaticResource Divider}" />
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
                                 <TextBlock Text="Items from your phone can be pasted for" Style="{StaticResource RowTitle}" />
                                 <TextBlock Text="After that the paste shortcut says the item has expired, so an old item is never pasted by mistake."
                                            Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />

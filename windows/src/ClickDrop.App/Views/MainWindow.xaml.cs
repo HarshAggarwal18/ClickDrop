@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         ClipMinutesPicker.SelectedItem = ClipMinutesPicker.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == _app.Settings.ClipMinutes)
                                          ?? ClipMinutesPicker.Items[1];
         ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
+        PhoneToClipboardSwitch.IsChecked = _app.Settings.PhoneToClipboard;
         KeepHistorySwitch.IsChecked = _app.Settings.KeepHistory;
         BuildGaming();
         FilesPage.Attach(_app);
@@ -374,6 +375,7 @@ public partial class MainWindow : Window
     }
 
     private void OnClipHistoryToggled(object sender, RoutedEventArgs e) => _app.SetClipHistory(ClipHistorySwitch.IsChecked == true);
+    private void OnPhoneToClipboardToggled(object sender, RoutedEventArgs e) => _app.SetPhoneToClipboard(PhoneToClipboardSwitch.IsChecked == true);
 
     private void BuildShortcuts()
     {

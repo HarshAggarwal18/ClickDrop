@@ -736,26 +736,36 @@ public sealed class AppController : INodeHost, IDisposable
     public void OnClip(ClipItem c)
     {
         LatestClip = c;
+        // Only ever text you chose to send from the phone, so it goes straight onto the clipboard like a normal copy.
+        bool onClipboard = Settings.PhoneToClipboard && c.Text is not null && ClipboardBridge.Write(c);
         if (Settings.ClipHistory && c.Kind != ClipKind.Image)
         {
             ClipHistory.Insert(0, c);
             while (ClipHistory.Count > 20) ClipHistory.RemoveAt(ClipHistory.Count - 1);
         }
         ClipChanged?.Invoke();
-        string paste = ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
+        string paste = onClipboard ? "On your clipboard: press Ctrl+V to paste."
+            : ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
         if (IsGaming) return; // still pasteable with the shortcut, and shown on Home
         switch (c.Kind)
         {
             case ClipKind.Link:
-                Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
-                    ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
+                if (onClipboard)
+                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOn your clipboard. Open it?", TimeSpan.FromSeconds(25),
+                        ("Open", () => OpenLink(c.Text!), true));
+                else
+                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
+                        ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
                 break;
             default:
-                Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
+                if (onClipboard) Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(6));
+                else Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
                     ("Copy", () => CopyClip(c), false));
                 break;
         }
     }
+
+    public void SetPhoneToClipboard(bool on) { Settings.PhoneToClipboard = on; SaveSettings(); ClipChanged?.Invoke(); }
 
     public void CopyClip(ClipItem c)
     {

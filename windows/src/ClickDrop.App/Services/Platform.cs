@@ -63,6 +63,8 @@ public sealed class Settings
     [JsonPropertyName("clipMinutes")] public int ClipMinutes { get; set; } = 2;
     /// <summary>Keep earlier copied items (text and links) while ClickDrop runs. Off by default; never saved to disk.</summary>
     [JsonPropertyName("clipHistory")] public bool ClipHistory { get; set; }
+    /// <summary>Text you send from the phone (Send to PC, Share → ClickDrop) goes straight onto this PC's clipboard.</summary>
+    [JsonPropertyName("phoneToClipboard")] public bool PhoneToClipboard { get; set; } = true;
     /// <summary>Keep a list of finished transfers (names, sizes, results) on this PC.</summary>
     [JsonPropertyName("keepHistory")] public bool KeepHistory { get; set; } = true;
     /// <summary>Quiet pop-ups and cap transfer speed: never, automatically in full-screen games, or always.</summary>

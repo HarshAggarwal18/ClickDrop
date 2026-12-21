@@ -63,12 +63,12 @@ Click a section to open it.
 
 | | Phone → PC | PC → phone |
 |---|---|---|
-| **Send** | Select text → **Send to PC** in the text menu, or copy it and tap **Send copied** in the ClickDrop notification (or the Quick Settings tile) | Select text and press **Ctrl + Shift + C** |
-| **Paste** | Press **Ctrl + Shift + V** in any app | It's already on the phone's clipboard: paste as usual |
+| **Send** | Select text → **Send to PC** or **Share → ClickDrop**, or copy it and tap **Send copied** in the ClickDrop notification (or the Quick Settings tile) | Select text and press **Ctrl + Shift + C** |
+| **Paste** | It's already on the PC's clipboard: **Ctrl + V** (or **Ctrl + Shift + V** in any app) | It's already on the phone's clipboard: paste as usual |
 
 - **Only when you ask:** your normal Ctrl + C and Ctrl + V never send anything. ClickDrop reads the clipboard only when you press Ctrl + Shift + C or tap Send.
 - **Text and links only:** no files, no pictures. Send those as files (Ctrl + Shift + S, or Share → ClickDrop).
-- **Your clipboard stays yours:** after Ctrl + Shift + V pastes the phone's text, your own copied text is put back, so a normal Ctrl + V still pastes it.
+- **Straight onto the clipboard:** what you send lands on the other device's clipboard, ready for a normal paste. On the PC this can be switched off (Settings → Clipboard); then use Ctrl + Shift + V, which pastes the phone's text and puts your own copied text back.
 - **Links pop up** on the other device with **Open**. Plain `http://` links say *Not secure*, and look-alike web addresses are shown in their real form.
 - **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Shift + V tells you instead of pasting something stale.
 - **Private stays private:** passwords and one-time codes that their app marks as sensitive are never sent. History is off unless you turn it on, and it is never saved to disk.
