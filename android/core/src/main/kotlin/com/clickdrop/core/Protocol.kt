@@ -21,6 +21,7 @@ object ProtocolInfo {
     const val PURPOSE_SEND = "send"
     const val PURPOSE_PING = "ping"
     const val PURPOSE_CLIP = "clip"
+    const val PURPOSE_BROWSE = "browse"
 }
 
 /** Message types. There is no message that asks the other side to read, open, run or install anything. */
@@ -39,6 +40,10 @@ object MessageType {
     const val ERROR = "error"
     const val CLIP = "clip"
     const val CLIP_OK = "clip-ok"
+    const val LIST = "list"
+    const val LISTING = "listing"
+    const val GET = "get"
+    const val GET_OK = "get-ok"
 }
 
 object Reasons {
@@ -57,9 +62,13 @@ object Reasons {
     const val VERSION = "version"
     const val PROTOCOL = "protocol"
     const val CLIPBOARD_OFF = "clipboard-off"
+    const val BROWSE_OFF = "browse-off"
+    const val NOT_FOUND = "not-found"
 
     fun describe(code: String?): String = when (code) {
         DECLINED -> "Declined on the other device."
+        BROWSE_OFF -> "Browsing is off on the other device. Turn it on there (it asks for its password), then try again."
+        NOT_FOUND -> "That file or folder isn't there anymore, or isn't shared."
         TIMEOUT -> "No answer from the other device. Wake it, check it's on the same Wi-Fi, then try again."
         BLOCKED_TYPE -> "This type of file is blocked on the other device."
         NO_SPACE -> "Not enough free space on the other device. Free up space there, then try again."
@@ -102,12 +111,24 @@ data class Message(
     @SerialName("saved") val saved: String? = null,
     @SerialName("code") val code: String? = null,
     @SerialName("mime") val mime: String? = null,
+    @SerialName("path") val path: String? = null,
+    @SerialName("entries") val entries: List<BrowseEntry>? = null,
+    @SerialName("more") val more: Boolean? = null,
 ) {
     companion object {
         fun of(type: String) = Message(t = type)
         fun fail(code: String) = Message(t = MessageType.ERROR, code = code)
     }
 }
+
+/** One item in a browsed folder. [mtime] is milliseconds since 1970 (UTC). */
+@Serializable
+data class BrowseEntry(
+    @SerialName("name") val name: String = "",
+    @SerialName("dir") val dir: Boolean = false,
+    @SerialName("size") val size: Long = -1,
+    @SerialName("mtime") val mtime: Long = 0,
+)
 
 @Serializable
 data class OfferedFile(

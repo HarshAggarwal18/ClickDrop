@@ -64,6 +64,8 @@ public static class Program
                     return await SendAsync(state, opts, rest);
                 case "clip":
                     return await ClipAsync(state, opts);
+                case "browse":
+                    return await BrowseAsync(state, opts);
                 default:
                     Console.Error.WriteLine("unknown command");
                     return 2;
@@ -172,6 +174,25 @@ public static class Program
             await node.SendClipAsync(pin, ClipRules.KindOfText(text), text, null);
         }
         Console.WriteLine("CLIPSENT");
+        return 0;
+    }
+
+    /// <summary>browse &lt;state&gt; --to PIN [--path P] [--get P]: lists a folder on the peer, or asks it for one file.</summary>
+    private static async Task<int> BrowseAsync(string state, Dictionary<string, string> opts)
+    {
+        using DeviceIdentity id = LoadIdentity(state);
+        var trust = new TrustStore(Path.Combine(state, "devices.json"));
+        string pin = opts.TryGetValue("to", out string? to) ? to : trust.All().First().Pin;
+        var options = new NodeOptions { DeviceName = opts.GetValueOrDefault("name", "cli-pc"), EnableDiscovery = false, Port = 0 };
+        await using var node = new ClickDropNode(options, id, trust, new FolderReceiveStorage(Path.GetTempPath()), new AutoHost(true, true, true));
+        if (opts.TryGetValue("get", out string? get))
+        {
+            Console.WriteLine($"REQUESTED {await node.RequestFileAsync(pin, get)}");
+            return 0;
+        }
+        BrowseListing listing = await node.ListRemoteAsync(pin, opts.GetValueOrDefault("path", ""));
+        foreach (BrowseEntry e in listing.Entries) Console.WriteLine($"ENTRY {(e.Dir ? "dir" : "file")} {e.Size} {e.Name}");
+        Console.WriteLine($"LISTED {listing.Entries.Count} more={listing.More.ToString().ToLowerInvariant()}");
         return 0;
     }
 

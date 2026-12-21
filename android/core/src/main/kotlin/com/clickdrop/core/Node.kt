@@ -73,6 +73,9 @@ class ClickDropNode(
     private val jobs = ConcurrentHashMap<String, TransferJob>()
     private val offerTimes = ConcurrentHashMap<String, ArrayDeque<Long>>()
     private val slots = Semaphore(16)
+    internal val requestedFiles = ConcurrentHashMap<String, Long>()
+    /** Null (the default) means nothing on this device can be browsed. */
+    @Volatile var browseSource: BrowseSource? = null
     private val inviteLock = Any()
     private val transferListeners = CopyOnWriteArrayList<(TransferSnapshot) -> Unit>()
     private var server: ServerSocket? = null
@@ -216,9 +219,11 @@ class ClickDropNode(
     // ───────────── sending ─────────────
 
     /** Starts sending in the background; returns the transfer id. */
-    fun startSend(peerPin: String, files: List<OutgoingFile>): String {
+    fun startSend(peerPin: String, files: List<OutgoingFile>): String = startSend(peerPin, files, null)
+
+    internal fun startSend(peerPin: String, files: List<OutgoingFile>, requestId: String?): String {
         val peer = trust.find(peerPin) ?: throw ClickDropException("not-paired", Reasons.describe("not-paired"))
-        val job = TransferJob(TransferJob.newId(), TransferDirection.OUTGOING, peer.pin, peer.name, files.map { it.name to it.size }, files)
+        val job = TransferJob(requestId ?: TransferJob.newId(), TransferDirection.OUTGOING, peer.pin, peer.name, files.map { it.name to it.size }, files)
         jobs[job.id] = job
         publish(job)
         pool.execute { runSend(job, peer, files) }
@@ -393,9 +398,13 @@ class ClickDropNode(
                 }
                 if (refusal != null) { trySend(f, Message.fail(refusal)); return }
             }
+            if (hello.purpose == ProtocolInfo.PURPOSE_BROWSE && browseSource?.isOpenTo(peer.pin) != true) {
+                trySend(f, Message.fail(Reasons.BROWSE_OFF)); return
+            }
             f.writeMessage(hello(null))
             if (hello.purpose == ProtocolInfo.PURPOSE_SEND) receiveTransfer(ch, trust.find(peer.pin) ?: peer)
             else if (hello.purpose == ProtocolInfo.PURPOSE_CLIP) receiveClip(ch, trust.find(peer.pin) ?: peer)
+            else if (hello.purpose == ProtocolInfo.PURPOSE_BROWSE) serveBrowse(ch, peer)
         }
     }
 
@@ -478,8 +487,10 @@ class ClickDropNode(
                 f.writeMessage(Message(t = MessageType.ANSWER, declined = true, reason = decline))
                 return
             }
-            val burst = isBurst(peer.pin)
-            if (!peer.autoReceive || burst) {
+            // A file this device asked for while browsing arrives without a prompt; every other check still applies.
+            val requested = offer.tid != null && requestedFiles.remove(peer.pin + "/" + offer.tid) != null
+            val burst = !requested && isBurst(peer.pin)
+            if (!requested && (!peer.autoReceive || burst)) {
                 job.setState(TransferState.WAITING_FOR_APPROVAL)
                 publish(job)
                 val cancel = CancelSignal()
@@ -589,7 +600,7 @@ class ClickDropNode(
 
     // ───────────── connecting ─────────────
 
-    private fun connectToPeer(peer: TrustedDevice): SecureChannel? {
+    internal fun connectToPeer(peer: TrustedDevice): SecureChannel? {
         val port = if (peer.port in 1..65535) peer.port else ProtocolInfo.DEFAULT_PORT
         val known = peer.addresses.mapNotNull { a -> LocalNetwork.parseLocal(a)?.let { InetSocketAddress(it, port) } }
         if (known.isNotEmpty()) connectFirst(known, peer.pin)?.let { return it }
@@ -721,7 +732,7 @@ class ClickDropNode(
 
     // ───────────── helpers ─────────────
 
-    private fun hello(purpose: String?, token: String? = null) = Message(
+    internal fun hello(purpose: String?, token: String? = null) = Message(
         t = MessageType.HELLO, v = ProtocolInfo.VERSION, name = options.deviceName, kind = options.kind,
         purpose = purpose, token = token, port = if (port > 0) port else null,
     )
@@ -774,7 +785,7 @@ class ClickDropNode(
         transferListeners.forEach { runCatching { it(s) } }
     }
 
-    private fun trySend(f: FrameStream, m: Message) {
+    internal fun trySend(f: FrameStream, m: Message) {
         runCatching { f.writeMessage(m) }
     }
 

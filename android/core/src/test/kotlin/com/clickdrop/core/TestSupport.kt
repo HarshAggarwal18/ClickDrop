@@ -71,4 +71,21 @@ object TestSupport {
             identity, TrustStore(File(folder, "devices.json")), FolderReceiveStorage(inbox), host,
         ).apply { start() }
     }
+
+    /** A test source: one shared folder, open while [open] is true. */
+    class SharedFolder(val dir: File) : BrowseSource {
+        @Volatile var open = false
+        override fun isOpenTo(peerPin: String) = open
+        private fun resolve(path: String): File {
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            if (parts.any { it == "." || it == ".." || '\\' in it }) throw ClickDropException(Reasons.NOT_FOUND, "")
+            val f = parts.fold(dir) { acc, p -> File(acc, p) }
+            if (!f.exists()) throw ClickDropException(Reasons.NOT_FOUND, "")
+            return f
+        }
+        override fun list(peerPin: String, path: String) =
+            BrowseListing(resolve(path).listFiles()!!.sortedBy { it.name }.map { BrowseEntry(it.name, it.isDirectory, if (it.isFile) it.length() else -1, it.lastModified()) }, false)
+        override fun open(peerPin: String, path: String) = OutgoingFile.fromFile(resolve(path).also { if (!it.isFile) throw ClickDropException(Reasons.NOT_FOUND, "") })
+    }
+
 }

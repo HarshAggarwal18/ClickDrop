@@ -112,6 +112,21 @@ class InteropTest {
         assertEquals("image/png", image?.mime)
         assertTrue(png.readBytes().contentEquals(image!!.image!!))
 
+        // Browsing: refused until switched on here, then the PC lists a shared folder and asks for a file.
+        val shared = File(phone.folder, "shared").apply { mkdirs() }
+        val doc = TestSupport.randomFile(shared, "report.pdf", 300_000, "%PDF-1.7\n".toByteArray())
+        File(shared, "Notes").mkdirs()
+        val off = run("browse", pcState, "--to", phone.identity.pin)
+        assertTrue(off.joinToString("\n"), off.any { it.startsWith("ERROR browse-off") })
+        phone.node.browseSource = TestSupport.SharedFolder(shared).apply { open = true }
+        val listed = run("browse", pcState, "--to", phone.identity.pin)
+        assertTrue(listed.joinToString("\n"), listed.contains("ENTRY dir -1 Notes"))
+        assertTrue(listed.joinToString("\n"), listed.contains("ENTRY file 300000 report.pdf"))
+        val escape = run("browse", pcState, "--to", phone.identity.pin, "--path", "../keys")
+        assertTrue(escape.joinToString("\n"), escape.any { it.startsWith("ERROR not-found") })
+        assertTrue(run("browse", pcState, "--to", phone.identity.pin, "--get", "report.pdf").any { it.startsWith("REQUESTED ") })
+        assertEquals(TestSupport.sha(doc), pcOut.next("RECEIVED").split(' ')[1])
+
         phone.node.shutdown()
     }
 
