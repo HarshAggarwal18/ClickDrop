@@ -1,102 +1,214 @@
+<div align="center">
+
+<img src="docs/assets/zippy-head.png" width="96" alt="Zippy, the ClickDrop mascot">
+
 # ClickDrop
 
-Pair your Android phone and Windows PC once, then move files between them over your own network: no account, no cloud, no internet.
+**Your Android phone and Windows PC, paired once.**<br>
+Files, copied text and links move between them on your own Wi-Fi. No account, no cloud, no internet.
 
-**This build (0.2):** send files and whole folders both ways in original quality; copy on one device and paste on the other; links pop up with Open; read-only file browsing behind a password (off by default); history, connection check and gaming mode. Encrypted, and nothing ever opens automatically.
+[**⬇ Download the latest release**](https://github.com/HarshAggarwal18/ClickDrop/releases/latest) &nbsp;·&nbsp; [How to use it](#how-to-use-it) &nbsp;·&nbsp; [Security](docs/SECURITY.md) &nbsp;·&nbsp; [What's next](PROGRESS.md)
 
-| On the PC | On the phone |
+</div>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.svg">
+  <img src="docs/assets/overview-light.svg" alt="ClickDrop at a glance. How it works: 1 pair once, 2 send, 3 verified, 4 lands safely. What it does: send files, copy and paste, browse files (off by default), security, daily use, and your control." width="100%">
+</picture>
+
+## Get started in 3 steps
+
+| | On the PC | On the phone |
+|:-:|---|---|
+| **1. Install** | Download `ClickDrop.exe` from [Releases](https://github.com/HarshAggarwal18/ClickDrop/releases/latest) and run it. Windows warns about unsigned apps: **More info → Run anyway**. Allow **Private networks** at the firewall prompt. | Download `ClickDrop.apk` from the same page and open it. Allow your file manager to install apps. Open ClickDrop and allow notifications. |
+| **2. Pair** | Right-click the amber bolt near the clock → **Pair a phone…** | Tap **Scan code**, point at the PC screen, and check that both show the **same six digits**. |
+| **3. Use** | Select files in File Explorer → **Ctrl + Alt + S** | Any app → **Share → ClickDrop** |
+
+> **Tip for Galaxy phones:** Settings → Apps → ClickDrop → Battery → **Unrestricted**, so files can arrive while the phone is in your pocket.
+> **Tip for Windows:** set your Wi-Fi to *Private* (Settings → Network & internet → Wi-Fi → your network). Campus and public Wi-Fi often block devices from seeing each other; your phone's hotspot works instead.
+
+## How to use it
+
+Click a section to open it.
+
+<details>
+<summary><b>📤 Send files</b> — both ways, original quality</summary>
+
+<br>
+
+| From the PC | From the phone |
 |---|---|
-| Select files in File Explorer, press **Ctrl + Alt + S** | **Share → ClickDrop** from any app (Gallery, Files…) |
-| Or drop files on the ClickDrop window, or right-click → Send to → ClickDrop | Or open ClickDrop → **Send files** |
-| Received files go to `Downloads\ClickDrop` | Received files wait in ClickDrop's **Inbox** until you save them |
+| Select files or folders in File Explorer, press **Ctrl + Alt + S** | Gallery, Files or any app → **Share → ClickDrop** |
+| Drag them onto the ClickDrop window | ClickDrop → **Send files**, the photo button, or the folder button |
+| Right-click → **Send to → ClickDrop** | |
 
-## Install
+- Any size and type, byte for byte. Photos and videos are never compressed.
+- Folders keep their subfolders. Sending a second folder with the same name gives it its own copy (“Trip (1)”), never a merge.
+- A small progress bar shows above the taskbar: **Cancel**, **Try again**, **Show in folder**.
+- Received on the PC: `Downloads\ClickDrop` (change it in Settings). On the phone: ClickDrop's **Inbox**, until you save them to the Gallery.
+- **Receive without asking** is set per device. Turn it off and each send waits for you to accept it.
 
-Download `ClickDrop.exe` (PC) and `ClickDrop.apk` (phone) from the repository's [**Releases**](https://github.com/HarshAggarwal18/ClickDrop/releases) page. Each release is built and tested by GitHub Actions from the tagged code, and `SHA256SUMS.txt` lists the files' checksums. To check a download in PowerShell: `Get-FileHash .\ClickDrop.exe` and compare with that file.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/pc-popups-dark.png">
+  <img src="docs/assets/screens/pc-popups-light.png" alt="PC pop-ups: sending progress, a link from the phone, and a request to accept files" width="560">
+</picture>
+</details>
 
-Newer, untagged builds are in the **Actions** tab: open the latest green **Build and test** run and download `ClickDrop-Windows` and `ClickDrop-Android` under *Artifacts* (you need to be signed in to GitHub).
+<details>
+<summary><b>📋 Copy here, paste there</b> — text, links, code and images</summary>
 
-**Windows 10/11 (64-bit):**
-1. Run `ClickDrop.exe` (unzip it first if it came from the Actions tab). It's unsigned, so SmartScreen warns: **More info → Run anyway**.
-2. When Windows Firewall asks, allow **Private networks** only.
-3. Make sure your Wi-Fi is set to *Private*: Settings → Network & internet → Wi-Fi → (your network) → **Private network**. Do the same if you use your phone's hotspot.
-4. ClickDrop lives in the notification area (the amber bolt near the clock). Settings → turn on **Start with Windows** if you want it always ready.
+<br>
 
-**Android 8 or newer (tested target: Samsung Galaxy, One UI):**
-1. Open `ClickDrop.apk` (unzip it first if it came from the Actions tab), and allow your file manager to install apps when asked.
-2. Open ClickDrop, allow notifications.
-3. Settings tab → **Allow** background use. On Galaxy phones also: Settings → Apps → ClickDrop → Battery → **Unrestricted**. Without this, Samsung may stop ClickDrop in your pocket.
+| Phone → PC | PC → phone |
+|---|---|
+| Copy something on the phone, then tap **Send copied** on ClickDrop's Home, the **Send copied** Quick Settings tile, or **Share → ClickDrop** / **Send to PC** in the text menu | Copy as usual (Ctrl + C), then press **Ctrl + Alt + C** |
+| On the PC, press **Ctrl + Alt + V** in any app | On the phone, tap **Copy** in the notification (or **Open** for a link) |
 
-## Pair (once)
+- **Links pop up** on the other device with **Open** and **Copy**. Plain `http://` links say *Not secure*, and look-alike web addresses are shown in their real form.
+- **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Alt + V tells you instead of pasting something stale.
+- **Private stays private:** passwords and one-time codes that their app marks as sensitive are never sent. History is off unless you turn it on, and it is never saved to disk.
+- Pasting several lines into a terminal asks first.
+- Your usual Ctrl + C and Ctrl + V don't change.
+</details>
 
-1. PC: right-click the ClickDrop tray icon → **Pair a phone…** A QR code appears.
-2. Phone: open ClickDrop → **Scan code**.
-3. Both screens show the same six digits. If they match, tap/click **Codes match** on both. If not, choose *They're different*: someone else may be on your network.
-4. Leave **Receive without asking** on if you want files to arrive while your phone is in your pocket. You can change it per device later.
+<details>
+<summary><b>🔐 Browse files</b> — read-only, off until you turn it on</summary>
 
-## First test (from the brief)
+<br>
 
-1. Pair. Then turn off the internet on the router (or unplug its internet cable) but keep Wi-Fi on.
-2. On the PC, select a video in File Explorer and press **Ctrl + Alt + S**. Watch the capsule above the taskbar.
-3. On the phone, open Gallery, select several photos → **Share → ClickDrop**. They appear in `Downloads\ClickDrop` on the PC.
-4. Check the copies are identical. ClickDrop already checks every file's SHA-256 before it reports success; to check yourself, send the video back from the phone's Inbox (**Share → ClickDrop**) and compare on the PC in PowerShell:
+Look through the other device's shared folders and copy what you need.
+
+| Let the PC browse the phone | Let the phone browse the PC |
+|---|---|
+| Phone: **Settings → Let your PC browse** → **Add folder** → **Turn on…** | PC: **Files → Let your phone browse this PC** → **Add folder…** → **Turn on…** |
+| Enter your browsing password, then your fingerprint or screen lock | Enter your browsing password, then Windows Hello |
+| On the PC, open **Files** and click **Download** | On the phone, tap **Browse** on Home, then **Get** |
+
+- **Read-only:** list folders and copy files. Nothing can be changed, deleted, uploaded, opened or run.
+- **Narrow:** the phone shares only folders you pick. The PC shares chosen folders (or your user folders and other drives). Never shared: the Windows drive, app data, hidden or system files, and key or password files.
+- **Switches itself off** after 5–60 minutes, when the PC locks or sleeps, when the phone's screen turns off, and after unusual activity. It is also off after every restart.
+- **Visible:** a banner on the PC and a notification on the phone while it's on, and a list of every folder and file opened.
+- **The password is never stored**, only a slow, salted, encrypted fingerprint of it. Five wrong tries lock it for 15 minutes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/pc-files-dark.png">
+  <img src="docs/assets/screens/pc-files-light.png" alt="The Files page on the PC" width="720">
+</picture>
+</details>
+
+<details>
+<summary><b>🗂 Daily use</b> — history, connection check, gaming mode</summary>
+
+<br>
+
+- **History:** every transfer, searchable (PC: **History** tab; phone: **History** on Home). Kept on the device; you can turn it off and clear it.
+- **Check connection:** Devices (PC) or Settings (phone) → **Check**. It tests the network, whether both are on the same network, whether Windows calls the network *Public*, and an encrypted ping, then says what to fix.
+- **Gaming mode:** pop-ups stay quiet in full-screen games and transfers are capped (10 MB/s by default). Settings → *Gaming mode*: Off, In full-screen games, or Always on.
+- **Clear errors:** every failure says what to do next, such as “The connection dropped. When both devices are back on the same Wi-Fi, choose Try again.”
+- **Start with Windows** and **Send to menu** are opt-in in Settings.
+</details>
+
+<details>
+<summary><b>⌨️ Shortcuts</b> — all changeable</summary>
+
+<br>
+
+| Keys | What it does |
+|---|---|
+| **Ctrl + Alt + S** | Send the files selected in File Explorer |
+| **Ctrl + Alt + V** | Paste the latest item shared from the phone |
+| **Ctrl + Alt + C** | Send this PC's clipboard to the phone |
+| **Ctrl + Alt + X** | Pause or resume every connection (emergency stop) |
+| **Ctrl + Alt + R** | Open the received-files folder |
+
+To change one: **Settings → Shortcuts → Change**, then press the keys you want. ClickDrop tells you straight away if Windows or another ClickDrop shortcut already uses them, or you can choose **Pick a free one**. A shortcut needs at least two of Ctrl, Alt and Shift (or the Windows key), so normal typing is never affected.
+
+Limit: ClickDrop can only see system-wide shortcuts. If your keys do something else inside one particular app (a game, an editor), pick different keys.
+</details>
+
+<details>
+<summary><b>🛡 Security</b> — what protects you, and the honest limits</summary>
+
+<br>
+
+- **Pairing:** each device has its own key (phone: Android's secure hardware; PC: encrypted for your Windows account). You pair once, with a 2-minute QR code and six digits you compare on both screens.
+- **Every connection** is encrypted (TLS 1.3), and both sides check the other's key. Unknown devices are refused. Only local network addresses are used.
+- **Every file** is checked with SHA-256 before it's kept. Existing files are never overwritten.
+- **Nothing opens by itself.** PC: received files carry Windows' “from another computer” mark, and programs, scripts, archives and disguised files wait in `Review (held)`. Phone: app installers are refused, and files wait unopened in a private Inbox.
+- **An infected PC can't** install, run or open anything on the phone, or read it while browsing is off.
+- **Honest limit:** while you have browsing on, malware on the device doing the browsing could copy what you shared. A valid-looking photo or PDF can still exploit a bug in the app that opens it, so keep Windows, Defender and your phone updated.
+
+Full details: [docs/SECURITY.md](docs/SECURITY.md).
+</details>
+
+<details>
+<summary><b>🧰 Troubleshooting</b></summary>
+
+<br>
+
+| Problem | Try this |
+|---|---|
+| “Can't reach your phone” | Both on the same Wi-Fi or hotspot? Run **Check connection**. On campus Wi-Fi, use the phone's hotspot. |
+| Files only arrive when the phone is open | Galaxy: Settings → Apps → ClickDrop → Battery → **Unrestricted**. |
+| The PC isn't found at all | Windows Wi-Fi set to **Private**? Did you allow ClickDrop at the firewall prompt? |
+| A file is in `Review (held)` | It's a program, script, archive or doesn't match its name. Look at it before moving it out. |
+| Ctrl + Alt + V says “expired” | Share it again from the phone, or allow longer in Settings → Clipboard. |
+| A new phone version won't install | Test builds use a temporary signing key: uninstall the old ClickDrop first, then pair again. |
+</details>
+
+## Screens
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/pc-home-dark.png">
+  <img src="docs/assets/screens/pc-home-light.png" alt="ClickDrop on Windows: Home" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/phone-dark.png">
+  <img src="docs/assets/screens/phone-light.png" alt="ClickDrop on Android: Home, Inbox, Browse PC and a request to accept files" width="100%">
+</picture>
+
+## First test
+
+1. Pair. Then turn off the internet on the router (or unplug its internet cable), but keep Wi-Fi on.
+2. On the PC, select a video in File Explorer and press **Ctrl + Alt + S**.
+3. On the phone, select several photos in Gallery → **Share → ClickDrop**. They appear in `Downloads\ClickDrop`.
+4. ClickDrop already checks every file's SHA-256. To check yourself, send the video back from the phone's Inbox and compare in PowerShell:
    ```powershell
    Get-FileHash "C:\path\to\original.mp4", "$env:USERPROFILE\Downloads\ClickDrop\original.mp4"
    ```
-   The two hashes must be the same.
 
-## Copy here, paste there
+## Downloads and checksums
 
-- **Phone → PC:** copy something on the phone, then tap **Send copied** on ClickDrop's Home, the **Send copied** Quick Settings tile, or **Share → ClickDrop** / **Send to PC** in the text menu. On the PC, press **Ctrl + Alt + V** in any app. Items expire after 2 minutes (change it in Settings); after that, Ctrl + Alt + V says so instead of pasting something old.
-- **PC → phone:** copy as usual, press **Ctrl + Alt + C**. The phone shows a notification with **Copy** (and **Open** for links).
-- Text, links, code and images. Items their app marks as private (passwords, one-time codes) are never sent. Your normal Ctrl + C and Ctrl + V don't change.
+Every release is built and tested by GitHub Actions from the published code, and `SHA256SUMS.txt` lists the files' checksums. In PowerShell: `Get-FileHash .\ClickDrop.exe`, then compare.
 
-## Browse files (off until you turn it on)
-
-- **PC → phone:** on the phone, Settings → **Let your PC browse** → add folders → **Turn on…** (password, then fingerprint or screen lock). On the PC, open **Files** and download what you need.
-- **Phone → PC:** on the PC, **Files** → **Let your phone browse this PC** → add folders → **Turn on…** (password, then Windows Hello). On the phone, tap **Browse** on Home.
-- Read-only both ways. It switches itself off after the time you choose, and when the browsed device locks (the phone: when its screen turns off). See [docs/SECURITY.md](docs/SECURITY.md#file-browsing-off-by-default) for the full rules and the honest limits.
-
-## Shortcuts (PC)
-
-| Keys | Action |
+| File | For |
 |---|---|
-| Ctrl + Alt + S | Send the files selected in File Explorer |
-| Ctrl + Alt + V | Paste the latest item shared from the phone |
-| Ctrl + Alt + C | Send this PC's clipboard to the phone |
-| Ctrl + Alt + X | Pause / resume all connections (emergency stop) |
-| Ctrl + Alt + R | Open the received-files folder |
+| `ClickDrop.exe` | Windows 10 or 11, 64-bit. Includes everything it needs, nothing else to install. |
+| `ClickDrop.apk` | Android 8 or newer. |
 
-These are the defaults. To change one: **Settings → Shortcuts → Change**, then press the keys you want. ClickDrop says straight away if Windows or another app already uses them, or choose **Pick a free one**. You can also turn a shortcut off or go back to the default. A shortcut needs at least two of Ctrl, Alt and Shift (or the Windows key), so normal typing and Ctrl + C / Ctrl + V always keep working.
+## For developers
 
-Limit: ClickDrop can only detect clashes with system-wide shortcuts. A shortcut that works only inside one app (a game, an editor) isn't visible to it; if pressing yours does something else in that app, pick different keys.
+<details>
+<summary>Build, test and release</summary>
 
-## Security in one minute
+<br>
 
-- Each device has its own key (phone: in Android's secure hardware; PC: encrypted for your Windows account). Pairing exchanges them once, confirmed by six digits on both screens.
-- Every connection is TLS-encrypted and both sides check the other's key. Unknown devices are refused. Local network addresses only.
-- ClickDrop **pushes** files and copied items. Browsing the other device is off until you turn it on there with a password plus Windows Hello or the fingerprint, is read-only, and switches itself off. Nothing can be opened, installed or run on the other device.
-- Every file is verified with SHA-256 before it's kept. Existing files are never overwritten.
-- PC: received files carry Windows' "from another computer" mark; programs, scripts, archives and files whose contents don't match their name go to `Review (held)`.
-- Phone: app installers are refused; files wait unopened in a private Inbox and are never thumbnailed or auto-opened.
-
-Details and known limits: [docs/SECURITY.md](docs/SECURITY.md). What's next: [PROGRESS.md](PROGRESS.md).
-
-## Build from source
-
-- Windows app: .NET 10 SDK. `dotnet test windows/tests/ClickDrop.Core.Tests` then `dotnet publish windows/src/ClickDrop.App -c Release -o out`.
-- Android app: JDK 17+ and the Android SDK. `cd android && ./gradlew :core:test :app:assembleRelease`.
+- **Windows app:** .NET 10 SDK. `dotnet test windows/tests/ClickDrop.Core.Tests`, then `dotnet publish windows/src/ClickDrop.App -c Release -o out`.
+- **Android app:** JDK 17+ and the Android SDK. `cd android && ./gradlew :core:test :app:assembleRelease`.
 - `ClickDrop.exe --selftest <folder>` checks the Windows-only parts and renders every screen to PNG.
-- `./gradlew :app:connectedDebugAndroidTest` (with an emulator or phone attached) also captures every Android screen to `/data/local/tmp/screens`.
+- `./gradlew :app:connectedDebugAndroidTest` (emulator or phone attached) runs the on-device tests and captures every screen.
+- The overview picture is drawn by `python3 docs/assets/overview.py`.
 
-## Publish a release
+**Releasing:** set the same version in `windows/Directory.Build.props` (`<Version>`) and `android/app/build.gradle.kts` (`versionName`, and raise `versionCode`), and write `docs/releases/vX.Y.Z.md`. When that reaches `main` and every test passes, GitHub Actions publishes release `vX.Y.Z` with the exe, the APK and checksums. 0.x versions are marked as pre-releases.
 
-1. Set the same version in `windows/Directory.Build.props` (`<Version>`) and `android/app/build.gradle.kts` (`versionName`, and raise `versionCode`), and write `docs/releases/vX.Y.Z.md`.
-2. On GitHub: **Releases → Draft a new release → Choose a tag**, type `vX.Y.Z`, target `main`, then **Publish release** (pushing a `vX.Y.Z` tag works too).
-3. GitHub Actions builds and tests everything, then attaches `ClickDrop.exe`, `ClickDrop.apk` and `SHA256SUMS.txt` and fills in the notes. 0.x versions are marked as pre-releases.
+**Layout:** `windows/` (.NET core, WPF app, CLI, tests), `android/` (Kotlin core and Compose app), `docs/`. The two cores talk the same protocol, and a test pairs and transfers between them on every build.
+</details>
 
 ## Design
 
-Calm surfaces, one warm accent: amber (#FFB01F) only for the main action on a screen, cap teal only for the live "connected" dot, green only for "verified". Zippy, the mascot, appears once per screen at most, and only at moments (ready, sending, delivered, held, offline), never in lists, buttons or tabs. Small icons (tray, notifications) use a flat bolt so they stay sharp at 16 px.
+Calm surfaces with one warm accent. Amber (#FFB01F) is only for the main action on a screen, teal only for the live “connected” dot, green only for “verified”. Zippy, the mascot, appears at most once per screen, and only at moments (ready, sending, delivered, held, offline).
 
-Fonts: [Inter](https://github.com/rsms/inter) by The Inter Project Authors, bundled under the SIL Open Font License 1.1 (`windows/src/ClickDrop.App/Assets/Fonts/OFL.txt`, `android/app/src/main/assets/licenses/Inter-OFL.txt`).
+Fonts: [Inter](https://github.com/rsms/inter) by The Inter Project Authors, under the SIL Open Font License 1.1 (`windows/src/ClickDrop.App/Assets/Fonts/OFL.txt`, `android/app/src/main/assets/licenses/Inter-OFL.txt`).

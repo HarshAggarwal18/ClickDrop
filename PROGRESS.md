@@ -15,7 +15,7 @@
 - [ ] **Real-device test**: pair, internet off, video PC → phone, photos phone → PC, hashes match
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 
-## Version 2: copy here, paste there (v0.2.0)
+## Version 2: copy here, paste there (v1.0.0)
 - [x] Ctrl+Alt+V pastes the latest text, link or image shared from the phone; expired or nothing shared → it says so, never an older item
 - [x] Phone: Share → ClickDrop for text, "Send to PC" in the text menu, Quick Settings tile, "Send copied" on Home; Ctrl+Alt+C sends the PC clipboard to the phone (Copy in the notification)
 - [x] Links pop up on the other device with Open (http links marked "Not secure", look-alike addresses shown as xn--)
@@ -25,7 +25,7 @@
 - [x] Copied items use their own short connection, so they stay fast during big transfers
 - [ ] **Real-device test**: paste a link on the PC while a 2 GB video is moving
 
-## Version 3: daily use (v0.2.0 part)
+## Version 3: daily use (v1.0.0 part)
 - [x] Recovery steps in every error (moved file, no access, no space, connection dropped)
 - [x] Check connection: network, same subnet, Windows "Public" network, encrypted ping, with a hotspot suggestion
 - [x] Send whole folders (subfolders kept; a second folder of the same name is never merged)
@@ -36,7 +36,7 @@
 - [ ] Battery-friendly vs instant mode
 - [ ] Daily-use test: 2 GB video with the screen off, paste a link mid-transfer, Wi-Fi drop and resume
 
-## File browsing (v0.2.0, off by default)
+## File browsing (v1.0.0, off by default)
 - [x] Read-only browsing both ways: list folders and copy a file; no write, rename, delete, upload or run
 - [x] Turning it on needs your browsing password (only a salted PBKDF2 hash is stored, encrypted with DPAPI / Android Keystore; 5 wrong tries = 15-minute lock) plus Windows Hello or the phone's fingerprint / screen lock
 - [x] Off after every restart; switches itself off after 5–60 min, when the device locks / sleeps / the phone screen turns off, and after unusual use (200 files, 20 GB or 300 requests a minute)

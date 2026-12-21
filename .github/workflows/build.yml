@@ -153,8 +153,8 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    name: Publish release (version tags only)
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish release (new version on main, or a version tag)
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: [windows, android, android-device]
     runs-on: ubuntu-latest
     concurrency: release-${{ github.ref }}
@@ -162,34 +162,49 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Tag matches the app version
+      # On main, a release is made once per version: raising the version (with its notes in docs/releases) publishes it.
+      - name: Which version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          grep -q "<Version>$v</Version>" windows/Directory.Build.props
-          grep -q "versionName = \"$v\"" android/app/build.gradle.kts
-          test -f "docs/releases/$GITHUB_REF_NAME.md"
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' windows/Directory.Build.props)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="v$v"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          grep -q "<Version>${tag#v}</Version>" windows/Directory.Build.props
+          grep -q "versionName = \"${tag#v}\"" android/app/build.gradle.kts
+          if [ "$GITHUB_REF_TYPE" != tag ] && gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists; nothing to publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ ! -f "docs/releases/$tag.md" ]; then
+            echo "No docs/releases/$tag.md yet; not publishing."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.version.outputs.skip != 'true'
         with:
           name: ClickDrop-Windows
           path: dist
       - uses: actions/download-artifact@v4
+        if: steps.version.outputs.skip != 'true'
         with:
           name: ClickDrop-Android
           path: dist
       - name: Checksums
+        if: steps.version.outputs.skip != 'true'
         working-directory: dist
         run: sha256sum ClickDrop.exe ClickDrop.apk | tee SHA256SUMS.txt
-      # Works both for a pushed tag and for a release published on the Releases page.
       - name: Create or fill in the GitHub release
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          pre=""; case "$tag" in v0.*) pre="--prerelease" ;; esac
+          pre=""; latest="--latest"; case "$TAG" in v0.*) pre="--prerelease"; latest="" ;; esac
           files="dist/ClickDrop.exe dist/ClickDrop.apk dist/SHA256SUMS.txt"
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" $files --clobber
-            gh release edit "$tag" --title "ClickDrop $tag" --notes-file "docs/releases/$tag.md" $pre
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" $files --clobber
+            gh release edit "$TAG" --title "ClickDrop $TAG" --notes-file "docs/releases/$TAG.md" $pre $latest
           else
-            gh release create "$tag" $files --title "ClickDrop $tag" --notes-file "docs/releases/$tag.md" $pre --verify-tag
+            gh release create "$TAG" $files --target "$GITHUB_SHA" --title "ClickDrop $TAG" --notes-file "docs/releases/$TAG.md" $pre $latest
           fi
