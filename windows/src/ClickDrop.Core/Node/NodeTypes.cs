@@ -82,6 +82,8 @@ public static class Messages
         Reasons.UnknownDevice => "The other device doesn't trust this one anymore. Pair again.",
         Reasons.BadToken => "This pairing code has expired or was already used. Show a new one.",
         Reasons.Version => "The other device runs an incompatible version of ClickDrop.",
+        Reasons.BrowseOff => "Browsing is off on the other device. Turn it on there (it asks for its password), then try again.",
+        Reasons.NotFound => "That file or folder isn't there anymore, or isn't shared.",
         Reasons.ClipboardOff => "The other device doesn't accept copied items from this one. Turn it on in its Devices list.",
         "unreachable" => "Can't reach the other device. Check that both are on the same Wi-Fi or hotspot and ClickDrop is running there. Check connection shows what's wrong.",
         "paused" => "ClickDrop is paused on this device.",

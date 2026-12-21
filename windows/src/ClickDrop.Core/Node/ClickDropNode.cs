@@ -237,10 +237,13 @@ public sealed partial class ClickDropNode : IAsyncDisposable
     // ───────────────────────── sending ─────────────────────────
 
     /// <summary>Starts sending in the background and returns the transfer id at once.</summary>
-    public string StartSend(string peerPin, IReadOnlyList<OutgoingFile> files)
+    public string StartSend(string peerPin, IReadOnlyList<OutgoingFile> files) => StartSend(peerPin, files, null);
+
+    /// <param name="requestId">For a file the other device asked for while browsing: its request id, which the offer carries.</param>
+    private string StartSend(string peerPin, IReadOnlyList<OutgoingFile> files, string? requestId)
     {
         TrustedDevice peer = _trust.Find(peerPin) ?? throw new ClickDropException("not-paired", Messages.Describe("not-paired"));
-        var job = new TransferJob(Guid.NewGuid().ToString("N"), TransferDirection.Outgoing, peer.Pin, peer.Name,
+        var job = new TransferJob(requestId ?? Guid.NewGuid().ToString("N"), TransferDirection.Outgoing, peer.Pin, peer.Name,
             files.Select(f => (f.Name, f.Size)).ToList(), files);
         _jobs[job.Id] = job;
         Publish(job);
@@ -499,6 +502,11 @@ public sealed partial class ClickDropNode : IAsyncDisposable
         _trust.RecordAddress(peer.Pin, channel.Remote.Address.ToString(), hello.Port is > 0 and <= 65535 ? hello.Port.Value : 0);
         // A copied item is refused before the sender writes anything, so the refusal can't be lost
         // when the connection closes with unread data (Windows then resets it).
+        if (hello.Purpose == ProtocolInfo.PurposeBrowse && BrowseSource?.IsOpenTo(peer.Pin) != true)
+        {
+            await TrySend(f, Message.Fail(Reasons.BrowseOff)).ConfigureAwait(false);
+            return;
+        }
         if (hello.Purpose == ProtocolInfo.PurposeClip && ClipRefusal(peer) is string refusal)
         {
             await TrySend(f, Message.Fail(refusal)).ConfigureAwait(false);
@@ -510,6 +518,8 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             await ReceiveTransferAsync(channel, _trust.Find(peer.Pin) ?? peer, runToken).ConfigureAwait(false);
         else if (hello.Purpose == ProtocolInfo.PurposeClip)
             await ReceiveClipAsync(channel, _trust.Find(peer.Pin) ?? peer, runToken).ConfigureAwait(false);
+        else if (hello.Purpose == ProtocolInfo.PurposeBrowse)
+            await ServeBrowseAsync(channel, _trust.Find(peer.Pin) ?? peer, runToken).ConfigureAwait(false);
     }
 
     private async Task HandlePairingAsync(SecureChannel channel, Message hello, CancellationToken runToken)
@@ -645,8 +655,10 @@ public sealed partial class ClickDropNode : IAsyncDisposable
                 return;
             }
 
-            bool burst = IsBurst(peer.Pin);
-            if (!peer.AutoReceive || burst)
+            // A file this device asked for while browsing arrives without asking again (the usual checks still apply).
+            bool requested = offer.Tid is not null && _requested.TryRemove(peer.Pin + "/" + offer.Tid, out _);
+            bool burst = !requested && IsBurst(peer.Pin);
+            if (!requested && (!peer.AutoReceive || burst))
             {
                 job.SetState(TransferState.WaitingForApproval);
                 Publish(job);

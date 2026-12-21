@@ -25,6 +25,7 @@ public static class ProtocolInfo
     public const string PurposeSend = "send";
     public const string PurposePing = "ping";
     public const string PurposeClip = "clip";
+    public const string PurposeBrowse = "browse";
 }
 
 /// <summary>Message types. The protocol has no message that asks the other side to read, open, run or install anything.</summary>
@@ -44,6 +45,10 @@ public static class MessageType
     public const string Error = "error";
     public const string Clip = "clip";
     public const string ClipOk = "clip-ok";
+    public const string List = "list";
+    public const string Listing = "listing";
+    public const string Get = "get";
+    public const string GetOk = "get-ok";
 }
 
 public static class Reasons
@@ -63,6 +68,18 @@ public static class Reasons
     public const string Version = "version";
     public const string Protocol = "protocol";
     public const string ClipboardOff = "clipboard-off";
+    public const string BrowseOff = "browse-off";
+    public const string NotFound = "not-found";
+}
+
+/// <summary>One item in a browsed folder. Paths are "/"-separated and start with a shared root's id.</summary>
+public sealed class BrowseEntry
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("dir")] public bool Dir { get; set; }
+    [JsonPropertyName("size")] public long Size { get; set; } = -1;
+    /// <summary>Last change, milliseconds since 1970 (UTC).</summary>
+    [JsonPropertyName("mtime")] public long Modified { get; set; }
 }
 
 /// <summary>One JSON control message. Every field except <see cref="T"/> is optional.</summary>
@@ -88,6 +105,9 @@ public sealed class Message
     [JsonPropertyName("saved")] public string? Saved { get; set; }
     [JsonPropertyName("code")] public string? Code { get; set; }
     [JsonPropertyName("mime")] public string? Mime { get; set; }
+    [JsonPropertyName("path")] public string? Path { get; set; }
+    [JsonPropertyName("entries")] public List<BrowseEntry>? Entries { get; set; }
+    [JsonPropertyName("more")] public bool? More { get; set; }
 
     public static Message Of(string type) => new() { T = type };
 
