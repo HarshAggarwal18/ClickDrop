@@ -41,6 +41,9 @@ public partial class MainWindow : Window
         ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
         KeepHistorySwitch.IsChecked = _app.Settings.KeepHistory;
         BuildGaming();
+        FilesPage.Attach(_app);
+        _app.BrowseChanged += RefreshSharingBanner;
+        RefreshSharingBanner();
         RefreshClip();
         _clipTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(15), System.Windows.Threading.DispatcherPriority.Background,
             (_, _) => RefreshClip(), Dispatcher);
@@ -70,7 +73,7 @@ public partial class MainWindow : Window
 
     public void SelectTab(int index)
     {
-        (index switch { 1 => TabDevices, 2 => TabSettings, 3 => TabHistory, _ => TabHome }).IsChecked = true;
+        (index switch { 1 => TabDevices, 2 => TabSettings, 3 => TabHistory, 4 => TabFiles, _ => TabHome }).IsChecked = true;
     }
 
     private void OnTab(object sender, RoutedEventArgs e)
@@ -80,8 +83,24 @@ public partial class MainWindow : Window
         DevicesPage.Visibility = sender == TabDevices ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = sender == TabSettings ? Visibility.Visible : Visibility.Collapsed;
         HistoryPage.Visibility = sender == TabHistory ? Visibility.Visible : Visibility.Collapsed;
+        FilesPage.Visibility = sender == TabFiles ? Visibility.Visible : Visibility.Collapsed;
         if (sender == TabHistory) RefreshHistory();
+        if (sender == TabFiles) FilesPage.Shown(); else FilesPage.Hidden();
     }
+
+    // ───────────── File browsing ─────────────
+
+    private void RefreshSharingBanner()
+    {
+        BrowseSharing s = _app.Sharing;
+        if (!s.IsOn) { SharingBanner.Visibility = Visibility.Collapsed; return; }
+        string who = s.OpenPin is string pin ? _app.Trust.Find(pin)?.Name ?? "Your phone" : "Your phone";
+        string until = s.Until is { } u ? u.ToLocalTime().ToString("t") : "";
+        SharingText.Text = $"{who} can browse your shared folders on this PC until {until}. Read-only; every file it opens is listed on the Files page.";
+        SharingBanner.Visibility = Visibility.Visible;
+    }
+
+    private void OnStopSharing(object sender, RoutedEventArgs e) => _app.Sharing.TurnOff();
 
     // ───────────── Gaming ─────────────
 

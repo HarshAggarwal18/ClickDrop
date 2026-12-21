@@ -70,6 +70,7 @@ public static class SelfTest
         try
         {
             RunClipChecks();
+            RunBrowseChecks();
         }
         catch (Exception e)
         {
@@ -287,6 +288,41 @@ public static class SelfTest
         app.Capsule().Hide();
     }
 
+    private static void RunBrowseChecks()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "clickdrop-selftest-" + Guid.NewGuid().ToString("N"), "browse-lock.bin");
+        var password = new BrowsePassword(file);
+        Check(!password.IsSet && password.Check("anything") == PasswordCheck.NotSet, "no browsing password until you set one");
+        password.Set("correct horse 42");
+        byte[] stored = File.ReadAllBytes(file);
+        Check(System.Text.Encoding.UTF8.GetString(stored).IndexOf("correct", StringComparison.Ordinal) < 0
+              && System.Text.Encoding.Unicode.GetString(stored).IndexOf("correct", StringComparison.Ordinal) < 0,
+            "the browsing password is never stored (only an encrypted, salted hash)");
+        Check(new BrowsePassword(file).Check("correct horse 42") == PasswordCheck.Ok, "the right password opens browsing (after a reload)");
+        PasswordCheck last = PasswordCheck.Ok;
+        for (int i = 0; i < 5; i++) last = password.Check("wrong guess " + i);
+        Check(last == PasswordCheck.LockedOut && password.Check("correct horse 42") == PasswordCheck.LockedOut,
+            "five wrong passwords lock browsing for 15 minutes, even with the right one");
+        Check(BrowsePassword.Weakness("short") is not null && BrowsePassword.Weakness("aaaaaaaaaa") is not null, "weak passwords are refused");
+
+        var settings = new Settings();
+        string shared = Path.Combine(Path.GetDirectoryName(file)!, "Shared");
+        Directory.CreateDirectory(shared);
+        File.WriteAllText(Path.Combine(shared, "notes.txt"), "x");
+        settings.BrowseFolders.Add(shared);
+        using var sharing = new BrowseSharing(() => settings);
+        Check(!sharing.IsOpenTo("pin"), "browsing this PC is off when ClickDrop starts");
+        sharing.TurnOn("pin", "Galaxy");
+        Check(sharing.IsOpenTo("pin") && !sharing.IsOpenTo("other-pin"), "browsing is open only to the phone it was turned on for");
+        Check(sharing.Source.List("pin", "Shared").Entries.Any(e => e.Name == "notes.txt"), "a shared folder can be listed while on");
+        Check(sharing.Log.Any(l => l.Action == "list"), "every folder opened is logged");
+        bool stopped = false;
+        try { for (int i = 0; i < BrowseSharing.MaxRequestsPerMinute + 5; i++) sharing.Source.List("pin", "Shared"); }
+        catch (ClickDropException) { stopped = true; }
+        Check(stopped && !sharing.IsOn, "an unusual burst of requests switches browsing off");
+        try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (IOException) { }
+    }
+
     private static async Task RenderScreensAsync(string outDir)
     {
         var app = new AppController(Application.Current.Dispatcher);
@@ -350,6 +386,20 @@ public static class SelfTest
             }
             main.SelectTab(3);
             await Capture(main, Path.Combine(outDir, $"13-history-{suffix}.png"), dark);
+
+            // Files: the phone isn't reachable here, so the phone side shows its message; this PC is shared.
+            string sharedDocs = Path.Combine(AppPaths.Local, "Lecture notes");
+            Directory.CreateDirectory(sharedDocs);
+            if (!app.Settings.BrowseFolders.Contains(sharedDocs)) app.AddBrowseFolder(sharedDocs);
+            app.Sharing.TurnOn(galaxy.Pin, galaxy.Name);
+            app.Sharing.Source.List(galaxy.Pin, "");
+            app.Sharing.Source.List(galaxy.Pin, "Lecture notes");
+            main.SelectTab(4);
+            await Task.Delay(4500);
+            await Capture(main, Path.Combine(outDir, $"14-files-{suffix}.png"), dark);
+            main.SelectTab(0);
+            await Capture(main, Path.Combine(outDir, $"15-home-sharing-{suffix}.png"), dark);
+            app.Sharing.TurnOff();
 
             // Changing a shortcut: a free combination in light, a clash with another action in dark.
             var shortcut = new ShortcutWindow(app, ShortcutAction.Send) { Owner = main };

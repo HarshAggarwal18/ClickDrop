@@ -75,6 +75,14 @@ public sealed class AppController : INodeHost, IDisposable
         Node.PairingFailed += reason => _ui.BeginInvoke(() => _pair?.ShowFailed(reason));
         Node.ClipReceived += c => _ui.BeginInvoke(() => OnClip(c));
         Trust.Changed += () => _ui.BeginInvoke(RefreshDevices);
+        BrowsePassword = new BrowsePassword(Path.Combine(AppPaths.Local, "browse-lock.bin"));
+        Sharing = new BrowseSharing(() => Settings);
+        Sharing.Changed += why => _ui.BeginInvoke(() =>
+        {
+            if (why is not null) Capsule().ShowMessage("File browsing is off", why, isError: false);
+            BrowseChanged?.Invoke();
+        });
+        Node.BrowseSource = Sharing.Source;
         _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => _ = CheckReachableAsync(), _ui);
         _gamingTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background, (_, _) => UpdateGaming(), _ui);
         _gamingTimer.Start();
@@ -95,6 +103,66 @@ public sealed class AppController : INodeHost, IDisposable
         Log.Info($"Connection check for {device.Name}: {(report.Reachable ? "reachable" : "not reachable")}");
         return report;
     }
+
+    // ───────────────────────── file browsing ─────────────────────────
+
+    /// <summary>The password that switches browsing of this PC on (stored only as an encrypted slow hash).</summary>
+    public BrowsePassword BrowsePassword { get; }
+
+    /// <summary>Whether a phone may browse this PC right now (in memory only: always off after a restart).</summary>
+    public BrowseSharing Sharing { get; }
+
+    public event Action? BrowseChanged;
+
+    /// <summary>
+    /// Asks for Windows Hello when it's set up. Returns null when verified (or not set up), else why it stopped.
+    /// </summary>
+    public async Task<string?> VerifyPersonAsync(System.Windows.Window owner, string message)
+    {
+        IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+        HelloResult r = await WindowsHello.VerifyAsync(hwnd, message);
+        return r switch
+        {
+            HelloResult.Verified or HelloResult.NotAvailable => null,
+            HelloResult.Canceled => "Windows Hello was canceled, so nothing changed.",
+            _ => "Windows Hello couldn't confirm it's you, so nothing changed.",
+        };
+    }
+
+    public void SetBrowseScope(string scope)
+    {
+        Settings.BrowseScope = scope == "user" ? "user" : "chosen";
+        SaveSettings();
+        BrowseChanged?.Invoke();
+    }
+
+    public void SetBrowseMinutes(int minutes)
+    {
+        Settings.BrowseMinutes = Math.Clamp(minutes, 1, 240);
+        SaveSettings();
+        BrowseChanged?.Invoke();
+    }
+
+    public void AddBrowseFolder(string folder)
+    {
+        string full = Path.GetFullPath(folder);
+        if (!Settings.BrowseFolders.Contains(full, StringComparer.OrdinalIgnoreCase)) Settings.BrowseFolders.Add(full);
+        SaveSettings();
+        BrowseChanged?.Invoke();
+    }
+
+    public void RemoveBrowseFolder(string folder)
+    {
+        Settings.BrowseFolders.RemoveAll(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase));
+        SaveSettings();
+        BrowseChanged?.Invoke();
+    }
+
+    /// <summary>Lists a folder on the phone (the phone must have browsing switched on for this PC).</summary>
+    public Task<BrowseListing> ListPhoneAsync(string pin, string path) => Node.ListRemoteAsync(pin, path);
+
+    /// <summary>Asks the phone for a copy of one file; it arrives in the save folder like any transfer.</summary>
+    public Task<string> DownloadFromPhoneAsync(string pin, string path) => Node.RequestFileAsync(pin, path);
 
     // ───────────────────────── gaming mode ─────────────────────────
 
@@ -193,6 +261,7 @@ public sealed class AppController : INodeHost, IDisposable
     public void Dispose()
     {
         _presenceTimer.Stop();
+        Sharing.Dispose();
         _hotkeys?.Dispose();
         _tray?.Dispose();
         try { Node.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
@@ -252,6 +321,7 @@ public sealed class AppController : INodeHost, IDisposable
         {
             foreach (TransferSnapshot s in Node.Transfers().Where(s => s.PeerPin == pin && !s.IsFinished)) Node.Cancel(s.Id);
             if (Settings.PreferredDevice == pin) { Settings.PreferredDevice = null; SaveSettings(); }
+            if (Sharing.OpenPin == pin) Sharing.TurnOff();
             Log.Info("Removed a paired device");
             TargetReachability = Reachability.Unknown;
             _ = CheckReachableAsync();

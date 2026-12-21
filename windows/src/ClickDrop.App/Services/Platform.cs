@@ -67,6 +67,11 @@ public sealed class Settings
     [JsonPropertyName("gaming")] public GamingMode Gaming { get; set; } = GamingMode.Automatic;
     /// <summary>Speed cap while gaming, in MB/s; 0 = no cap.</summary>
     [JsonPropertyName("gamingSpeedMB")] public int GamingSpeedMB { get; set; } = 10;
+    /// <summary>What file browsing can show: "chosen" (only <see cref="BrowseFolders"/>) or "user" (your user folders and other drives).</summary>
+    [JsonPropertyName("browseScope")] public string BrowseScope { get; set; } = "chosen";
+    [JsonPropertyName("browseFolders")] public List<string> BrowseFolders { get; set; } = new();
+    /// <summary>Browsing switches itself off after this many minutes.</summary>
+    [JsonPropertyName("browseMinutes")] public int BrowseMinutes { get; set; } = 15;
 
     private static string FilePath => Path.Combine(AppPaths.Config, "settings.json");
 
