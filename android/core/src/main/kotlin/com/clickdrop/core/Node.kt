@@ -474,7 +474,7 @@ class ClickDropNode(
                 else -> null
             }
             if (decline != null) {
-                job.setState(TransferState.DECLINED, if (decline == Reasons.NO_SPACE) "Not enough free space for these files." else "Larger than the limit set on this device.")
+                job.setState(TransferState.DECLINED, if (decline == Reasons.NO_SPACE) "Not enough free space for these files. Free up space on this phone (or save the Inbox to the Gallery), then ask for them again." else "Larger than the limit set on this device.")
                 f.writeMessage(Message(t = MessageType.ANSWER, declined = true, reason = decline))
                 return
             }
@@ -759,8 +759,9 @@ class ClickDropNode(
             is ProtocolException -> "The other device sent something unexpected, so the transfer stopped."
             is SocketTimeoutException -> "The other device stopped responding."
             is SSLException -> "The other device couldn't prove it's the paired device."
-            is EOFException, is SocketException -> "The connection dropped."
-            is IOException -> "The connection dropped."
+            is java.io.FileNotFoundException -> "A file was moved, deleted or is no longer shared with ClickDrop. Pick it again and send it."
+            is SecurityException -> "ClickDrop lost permission to read a file. Pick it again and send it."
+            is EOFException, is SocketException, is IOException -> "The connection dropped. When both devices are back on the same Wi-Fi, tap Try again."
             else -> "Something went wrong: ${e.message}"
         }
         job.setFiles { _, s -> if (s.state == FileState.PENDING || s.state == FileState.TRANSFERRING) s.copy(state = FileState.FAILED, reason = message) else s }

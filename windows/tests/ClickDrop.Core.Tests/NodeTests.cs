@@ -210,6 +210,25 @@ public sealed class NodeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SpeedLimitSlowsTransfersAndCanBeLifted()
+    {
+        await PairAsync();
+        string f = MakeFile(_phone, "clip.bin", 4_000_000);
+        _phone.Node.Throttle.BytesPerSecond = 2_000_000;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        TransferSnapshot slow = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, new[] { OutgoingFile.FromPath(f) });
+        watch.Stop();
+        Assert.Equal(TransferState.Done, slow.State);
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(1.5), $"took {watch.Elapsed}");
+
+        _phone.Node.Throttle.BytesPerSecond = 0;
+        watch.Restart();
+        TransferSnapshot fast = await _phone.Node.SendAsync(_pc.Node.Identity.Pin, new[] { OutgoingFile.FromPath(f) });
+        Assert.Equal(TransferState.Done, fast.State);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1.5), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public async Task CancelLeavesNoPartialFile()
     {
         await PairAsync();

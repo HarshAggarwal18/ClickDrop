@@ -333,6 +333,23 @@ public static class SelfTest
             await Capture(main, Path.Combine(outDir, $"06-devices-{suffix}.png"), dark);
             main.SelectTab(2);
             await Capture(main, Path.Combine(outDir, $"07-settings-{suffix}.png"), dark);
+            if (!dark)
+            {
+                // Older entries, as if from earlier days, and a check that the list survives a restart.
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                app.History.Add(new TransferSnapshot("h1", TransferDirection.Outgoing, galaxy.Pin, galaxy.Name, now.AddDays(-1).AddHours(-3),
+                    TransferState.Done, null, 734_000_000, 734_000_000, 0, new[] { new FileSnapshot("Lecture 12.mp4", 734_000_000, 734_000_000, FileState.Done, null, null, false, null, null) }));
+                app.History.Add(new TransferSnapshot("h2", TransferDirection.Incoming, galaxy.Pin, galaxy.Name, now.AddDays(-3),
+                    TransferState.Failed, "The connection dropped. When both devices are back on the same Wi-Fi, choose Try again.", 52_000_000, 9_000_000, 0,
+                    new[] { new FileSnapshot("Scans", 52_000_000, 9_000_000, FileState.Failed, null, null, false, null, null) }));
+                await Task.Delay(300);
+                var reloaded = new TransferHistory();
+                Check(reloaded.Items.Count == app.History.Items.Count && reloaded.Items.Any(i => i.Id == "h1" && i.Files[0].Name == "Lecture 12.mp4"),
+                    "transfer history is saved and read back after a restart");
+                Check(TransferHistory.Matches(reloaded.Items.First(i => i.Id == "h1"), "lecture"), "history search finds a file by part of its name");
+            }
+            main.SelectTab(3);
+            await Capture(main, Path.Combine(outDir, $"13-history-{suffix}.png"), dark);
 
             // Changing a shortcut: a free combination in light, a clash with another action in dark.
             var shortcut = new ShortcutWindow(app, ShortcutAction.Send) { Owner = main };

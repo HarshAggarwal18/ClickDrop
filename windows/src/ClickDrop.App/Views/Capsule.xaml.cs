@@ -274,6 +274,9 @@ public partial class Capsule : Window
         }
     }
 
+    /// <summary>Closes whatever is showing, unless it's an Accept/Decline request.</summary>
+    public void Dismiss() => FadeOut();
+
     private void FadeOut()
     {
         _hideTimer.Stop();

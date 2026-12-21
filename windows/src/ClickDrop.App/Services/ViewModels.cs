@@ -75,10 +75,14 @@ public sealed class TransferItem : Observable
     private double _progress;
     private bool _active, _indeterminate, _canCancel, _canRetry, _canShow, _canReview, _failed;
 
-    public TransferItem(string id)
+    public TransferItem(string id, bool fromHistory = false)
     {
         Id = id;
+        FromHistory = fromHistory;
     }
+
+    /// <summary>A row on the History page: shows the date, and offers no cancel or retry (the files may be gone).</summary>
+    public bool FromHistory { get; }
 
     public string Id { get; }
 
@@ -160,8 +164,8 @@ public sealed class TransferItem : Observable
         IsActive = !s.IsFinished;
         IsIndeterminate = s.State is TransferState.Connecting or TransferState.WaitingForApproval;
         Progress = s.TotalBytes > 0 ? Math.Min(100, 100.0 * s.BytesDone / s.TotalBytes) : (s.State == TransferState.Done ? 100 : 0);
-        CanCancel = !s.IsFinished;
-        CanRetry = outgoing && s.State is TransferState.Failed or TransferState.Canceled or TransferState.PartlyDone or TransferState.Declined;
+        CanCancel = !s.IsFinished && !FromHistory;
+        CanRetry = !FromHistory && outgoing && s.State is TransferState.Failed or TransferState.Canceled or TransferState.PartlyDone or TransferState.Declined;
         CanShow = !outgoing && s.Files.Any(f => f.SavedPath is not null && !f.Held);
         CanReview = !outgoing && held > 0;
         IsFailed = s.State is TransferState.Failed or TransferState.Declined;
@@ -206,7 +210,10 @@ public sealed class TransferItem : Observable
                 break;
         }
 
-        string when = s.Started.LocalDateTime.ToString("t", CultureInfo.CurrentCulture);
+        DateTime local = s.Started.LocalDateTime;
+        string when = FromHistory && local.Date != DateTime.Today
+            ? local.ToString("d MMM", CultureInfo.CurrentCulture) + ", " + local.ToString("t", CultureInfo.CurrentCulture)
+            : local.ToString("t", CultureInfo.CurrentCulture);
         (Badge, Tone, Detail) = s.State switch
         {
             TransferState.Done when held > 0 => (held == count ? "Held for review" : $"{held} held for review", "warn",

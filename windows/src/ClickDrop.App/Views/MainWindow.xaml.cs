@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         ClipMinutesPicker.SelectedItem = ClipMinutesPicker.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == _app.Settings.ClipMinutes)
                                          ?? ClipMinutesPicker.Items[1];
         ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
+        KeepHistorySwitch.IsChecked = _app.Settings.KeepHistory;
+        BuildGaming();
         RefreshClip();
         _clipTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(15), System.Windows.Threading.DispatcherPriority.Background,
             (_, _) => RefreshClip(), Dispatcher);
@@ -48,8 +50,11 @@ public partial class MainWindow : Window
         _app.ClipChanged += RefreshClip;
         _app.TransferItems.CollectionChanged += (_, _) => RefreshTransfers();
         _app.Devices.CollectionChanged += (_, _) => Refresh();
+        Action historyChanged = () => Dispatcher.BeginInvoke(RefreshHistory);
+        _app.History.Changed += historyChanged;
         Closed += (_, _) =>
         {
+            _app.History.Changed -= historyChanged;
             _app.StateChanged -= Refresh;
             _app.ShortcutsChanged -= BuildShortcuts;
             _app.ClipChanged -= RefreshClip;
@@ -65,7 +70,7 @@ public partial class MainWindow : Window
 
     public void SelectTab(int index)
     {
-        (index switch { 1 => TabDevices, 2 => TabSettings, _ => TabHome }).IsChecked = true;
+        (index switch { 1 => TabDevices, 2 => TabSettings, 3 => TabHistory, _ => TabHome }).IsChecked = true;
     }
 
     private void OnTab(object sender, RoutedEventArgs e)
@@ -74,6 +79,99 @@ public partial class MainWindow : Window
         HomePage.Visibility = sender == TabHome ? Visibility.Visible : Visibility.Collapsed;
         DevicesPage.Visibility = sender == TabDevices ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = sender == TabSettings ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPage.Visibility = sender == TabHistory ? Visibility.Visible : Visibility.Collapsed;
+        if (sender == TabHistory) RefreshHistory();
+    }
+
+    // ───────────── Gaming ─────────────
+
+    private static readonly (string Text, GamingMode Mode)[] GamingChoices =
+    {
+        ("Off", GamingMode.Off), ("In full-screen games", GamingMode.Automatic), ("Always on", GamingMode.On),
+    };
+
+    private static readonly int[] SpeedChoices = { 0, 5, 10, 25, 50 };
+    private bool _buildingGaming;
+
+    private void BuildGaming()
+    {
+        _buildingGaming = true;
+        GamingPicker.ItemsSource = GamingChoices.Select(c => c.Text).ToList();
+        GamingPicker.SelectedIndex = Math.Max(0, Array.FindIndex(GamingChoices, c => c.Mode == _app.Settings.Gaming));
+        SpeedPicker.ItemsSource = SpeedChoices.Select(v => v == 0 ? "No limit" : $"{v} MB/s").ToList();
+        SpeedPicker.SelectedIndex = Math.Max(0, Array.IndexOf(SpeedChoices, _app.Settings.GamingSpeedMB));
+        _buildingGaming = false;
+        RefreshGaming();
+    }
+
+    private void RefreshGaming()
+    {
+        GamingStateText.Text = _app.Settings.Gaming switch
+        {
+            GamingMode.Off => "Pop-ups show as usual.",
+            GamingMode.On => "On now: no progress pop-ups" + (_app.Settings.GamingSpeedMB > 0 ? $", up to {_app.Settings.GamingSpeedMB} MB/s." : "."),
+            _ => _app.IsGaming ? "On now: a full-screen game or app is running." : "Turns on by itself while a full-screen game or app runs.",
+        };
+        SpeedPicker.IsEnabled = _app.Settings.Gaming != GamingMode.Off;
+    }
+
+    private void OnGamingPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (_buildingGaming || GamingPicker.SelectedIndex < 0 || SpeedPicker.SelectedIndex < 0) return;
+        _app.SetGaming(GamingChoices[GamingPicker.SelectedIndex].Mode, SpeedChoices[SpeedPicker.SelectedIndex]);
+        RefreshGaming();
+    }
+
+    // ───────────── History ─────────────
+
+    private int _historyShown = 100;
+
+    private void RefreshHistory()
+    {
+        if (HistoryPage.Visibility != Visibility.Visible) return;
+        string query = HistorySearch.Text;
+        HistoryHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var all = _app.History.Items;
+        var matches = all.Where(s => TransferHistory.Matches(s, query)).ToList();
+        var rows = matches.Take(_historyShown).Select(s =>
+        {
+            var item = new TransferItem(s.Id, fromHistory: true);
+            item.Update(s);
+            return item;
+        }).ToList();
+        HistoryList.ItemsSource = rows;
+        HistoryMore.Visibility = matches.Count > rows.Count ? Visibility.Visible : Visibility.Collapsed;
+        ClearHistoryButton.Visibility = all.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoHistory.Text = !_app.Settings.KeepHistory ? "History is off. Turn it on in Settings › Privacy and security."
+            : all.Count == 0 ? "Nothing yet. Finished transfers show up here."
+            : matches.Count == 0 ? "Nothing matches that search." : "";
+        NoHistory.Visibility = NoHistory.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnHistorySearch(object sender, TextChangedEventArgs e)
+    {
+        _historyShown = 100;
+        RefreshHistory();
+    }
+
+    private void OnHistoryMore(object sender, RoutedEventArgs e)
+    {
+        _historyShown += 200;
+        RefreshHistory();
+    }
+
+    private void OnClearHistory(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Clear the list of past transfers? Files you received stay where they are.", "Clear history",
+                MessageBoxButton.OKCancel, MessageBoxImage.None) != MessageBoxResult.OK) return;
+        _app.History.Clear();
+    }
+
+    private void OnKeepHistoryToggled(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.KeepHistory = KeepHistorySwitch.IsChecked == true;
+        _app.Settings.Save();
+        if (!_app.Settings.KeepHistory) _app.History.Clear();
     }
 
     private void Refresh()
@@ -172,7 +270,8 @@ public partial class MainWindow : Window
         StatusHalo.SetResourceReference(Shape.FillProperty, brush);
         StatusHalo.Visibility = halo ? Visibility.Visible : Visibility.Hidden;
         StatusName.Text = name;
-        StatusText.Text = text;
+        StatusText.Text = _app.IsGaming ? text + " · gaming mode" : text;
+        RefreshGaming();
     }
 
     private void RefreshTransfers()
@@ -388,6 +487,44 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────── devices ─────────────────────────
+
+    private async void OnCheckConnection(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DeviceItem item || _app.Trust.Find(item.Pin) is not TrustedDevice device) return;
+        CheckPanel.Visibility = Visibility.Visible;
+        CheckTitle.Text = $"Checking the connection to {device.Name}…";
+        CheckSteps.Children.Clear();
+        CheckSummary.Text = "";
+        ClickDrop.Core.Net.ConnectionReport report = await _app.CheckConnectionAsync(device);
+        CheckTitle.Text = report.Reachable ? $"{device.Name} is reachable" : $"Can't reach {device.Name}";
+        foreach (var step in report.Steps)
+        {
+            var row = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var mark = new TextBlock
+            {
+                Text = step.Result switch { ClickDrop.Core.Net.CheckResult.Ok => "\uE73E", ClickDrop.Core.Net.CheckResult.Warning => "\uE7BA", _ => "\uE711" },
+                FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 13, Margin = new Thickness(0, 2, 12, 0),
+            };
+            mark.SetResourceReference(TextBlock.ForegroundProperty, step.Result switch
+            {
+                ClickDrop.Core.Net.CheckResult.Ok => "VerifiedTextBrush", ClickDrop.Core.Net.CheckResult.Warning => "BrandTextBrush", _ => "DangerTextBrush",
+            });
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = step.Title, FontWeight = FontWeights.Medium });
+            var detail = new TextBlock { Text = step.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            detail.SetResourceReference(StyleProperty, "Caption");
+            text.Children.Add(detail);
+            Grid.SetColumn(text, 1);
+            row.Children.Add(mark);
+            row.Children.Add(text);
+            CheckSteps.Children.Add(row);
+        }
+        CheckSummary.Text = report.Summary;
+    }
+
+    private void OnCloseCheck(object sender, RoutedEventArgs e) => CheckPanel.Visibility = Visibility.Collapsed;
 
     private void OnForget(object sender, RoutedEventArgs e)
     {

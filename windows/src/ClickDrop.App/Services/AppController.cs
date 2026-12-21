@@ -76,7 +76,55 @@ public sealed class AppController : INodeHost, IDisposable
         Node.ClipReceived += c => _ui.BeginInvoke(() => OnClip(c));
         Trust.Changed += () => _ui.BeginInvoke(RefreshDevices);
         _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => _ = CheckReachableAsync(), _ui);
+        _gamingTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background, (_, _) => UpdateGaming(), _ui);
+        _gamingTimer.Start();
+        UpdateGaming();
         RefreshDevices();
+    }
+
+    /// <summary>Runs "Check connection" for one device (network, same subnet, Windows network type, an encrypted ping).</summary>
+    public async Task<ClickDrop.Core.Net.ConnectionReport> CheckConnectionAsync(TrustedDevice device)
+    {
+        bool? isPublic = await Task.Run(NetworkKind.AnyPublic);
+        var report = await ClickDrop.Core.Net.ConnectionCheck.RunAsync(Node, device, isPublic, CancellationToken.None);
+        if (device.Pin == Target()?.Pin)
+        {
+            TargetReachability = report.Reachable ? Reachability.Reachable : Reachability.Unreachable;
+            StateChanged?.Invoke();
+        }
+        Log.Info($"Connection check for {device.Name}: {(report.Reachable ? "reachable" : "not reachable")}");
+        return report;
+    }
+
+    // ───────────────────────── gaming mode ─────────────────────────
+
+    private readonly DispatcherTimer _gamingTimer;
+
+    /// <summary>True while gaming mode is in effect: progress and copied-item pop-ups stay hidden and the speed cap applies.</summary>
+    public bool IsGaming { get; private set; }
+
+    public void SetGaming(GamingMode mode, int speedMB)
+    {
+        Settings.Gaming = mode;
+        Settings.GamingSpeedMB = speedMB;
+        Settings.Save();
+        UpdateGaming();
+    }
+
+    private void UpdateGaming()
+    {
+        bool gaming = Settings.Gaming switch
+        {
+            GamingMode.On => true,
+            GamingMode.Automatic => FullScreen.IsActive(),
+            _ => false,
+        };
+        Node.Throttle.BytesPerSecond = gaming ? Settings.GamingSpeedMB * 1_000_000L : 0;
+        if (gaming == IsGaming) return;
+        IsGaming = gaming;
+        if (gaming && _capsule is { IsAsking: false }) _capsule.Dismiss();
+        Log.Info(gaming ? "Gaming mode on" : "Gaming mode off");
+        StateChanged?.Invoke();
     }
 
     public Settings Settings { get; }
@@ -90,6 +138,9 @@ public sealed class AppController : INodeHost, IDisposable
     public ClickDropNode Node { get; }
 
     public ObservableCollection<TransferItem> TransferItems { get; } = new();
+
+    /// <summary>Finished transfers kept across restarts (History page).</summary>
+    public TransferHistory History { get; } = new();
 
     public ObservableCollection<DeviceItem> Devices { get; } = new();
 
@@ -332,8 +383,10 @@ public sealed class AppController : INodeHost, IDisposable
             }
         }
         item.Update(s);
+        if (s.IsFinished && Settings.KeepHistory) History.Add(s);
         if (s.State is TransferState.Transferring or TransferState.Done) MarkReachable();
-        Capsule().ShowTransfer(item, ActiveCount());
+        // In a game only failures surface; progress and "done" wait in the window and the tray.
+        if (!IsGaming || s.State is TransferState.Failed or TransferState.PartlyDone) Capsule().ShowTransfer(item, ActiveCount());
         if (s.IsFinished) StateChanged?.Invoke();
     }
 
@@ -544,6 +597,7 @@ public sealed class AppController : INodeHost, IDisposable
         }
         ClipChanged?.Invoke();
         string paste = ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
+        if (IsGaming) return; // still pasteable with the shortcut, and shown on Home
         switch (c.Kind)
         {
             case ClipKind.Link:

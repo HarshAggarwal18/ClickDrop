@@ -87,6 +87,31 @@ class Engine(private val context: Context) : NodeHost {
     private val _error = MutableStateFlow<String?>(null)
     val startError: StateFlow<String?> = _error
 
+    val history = TransferHistory(File(context.filesDir, "history.json"))
+    private val _history = MutableStateFlow(history.all())
+    /** Finished transfers kept across restarts, newest first. */
+    val historyItems: StateFlow<List<TransferSnapshot>> = _history
+
+    var keepHistory: Boolean
+        get() = prefs.getBoolean("keepHistory", true)
+        set(value) {
+            prefs.edit().putBoolean("keepHistory", value).apply()
+            if (!value) clearHistory()
+        }
+
+    fun clearHistory() {
+        background.execute { history.clear(); _history.value = history.all() }
+    }
+
+    /** Runs "Check connection" off the main thread; [done] runs on a background thread. */
+    fun checkConnection(pin: String, done: (com.clickdrop.core.ConnectionReport) -> Unit) = background.execute {
+        startNow()
+        val peer = trust.find(pin) ?: return@execute
+        val report = com.clickdrop.core.ConnectionCheck.run(node, peer)
+        if (pin == target()?.pin) _reach.value = if (report.reachable) Reach.REACHABLE else Reach.UNREACHABLE
+        done(report)
+    }
+
     /** Called on the node's threads for every transfer change. */
     val transferListeners = mutableListOf<(TransferSnapshot) -> Unit>()
 
@@ -96,6 +121,7 @@ class Engine(private val context: Context) : NodeHost {
             _transfers.value = node.transfers()
             if (s.state == TransferState.TRANSFERRING || s.state == TransferState.DONE) _reach.value = Reach.REACHABLE
             if (s.direction == TransferDirection.INCOMING && s.isFinished) onReceived(s)
+            if (s.isFinished && keepHistory) { history.add(s); _history.value = history.all() }
             synchronized(transferListeners) { transferListeners.toList() }.forEach { runCatching { it(s) } }
         }
         trust.addListener { _devices.value = trust.all() }

@@ -57,6 +57,9 @@ public sealed partial class ClickDropNode : IAsyncDisposable
 
     public NodeOptions Options => _options;
 
+    /// <summary>Speed cap shared by every transfer in both directions (gaming mode). 0 = none.</summary>
+    public Throttle Throttle { get; } = new();
+
     /// <summary>The TCP port actually in use (differs from the option when it was 0).</summary>
     public int Port { get; private set; }
 
@@ -367,6 +370,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
                         if (read == 0) break;
                         hash.AppendData(buffer, FrameStream.HeaderSize, read);
                         await f.WriteDataFrameAsync(buffer, read, ct).ConfigureAwait(false);
+                        await Throttle.WaitAsync(read, ct).ConfigureAwait(false);
                         sent += read;
                         job.AddBytes(i, read);
                         if (DateTimeOffset.UtcNow - lastPublish > TimeSpan.FromMilliseconds(150))
@@ -635,7 +639,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             if (declineReason is not null)
             {
                 job.SetState(TransferState.Declined, declineReason == Reasons.NoSpace
-                    ? "Not enough free space for these files."
+                    ? "Not enough free space for these files. Free up space or choose another save folder, then ask for them again."
                     : "Larger than the limit set on this device.");
                 await f.WriteMessageAsync(new Message { T = MessageType.Answer, Declined = true, Reason = declineReason }, ct).ConfigureAwait(false);
                 return;
@@ -746,6 +750,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             }
             received += length;
             job.AddBytes(i, length);
+            await Throttle.WaitAsync(length, ct).ConfigureAwait(false);
             if (received >= nextSpaceCheck)
             {
                 nextSpaceCheck += 256L * 1024 * 1024;
@@ -893,7 +898,11 @@ public sealed partial class ClickDropNode : IAsyncDisposable
             RemoteErrorException r => Messages.Describe(r.Code),
             TimeoutException => "The other device stopped responding.",
             OperationCanceledException => "The connection was closed.",
-            System.IO.EndOfStreamException or System.IO.IOException or SocketException => "The connection dropped.",
+            System.IO.FileNotFoundException or System.IO.DirectoryNotFoundException =>
+                "A file was moved or deleted before it was sent. Select it again and send it.",
+            UnauthorizedAccessException => "ClickDrop isn't allowed to read a file. Copy it somewhere you own, then send it.",
+            System.IO.EndOfStreamException or System.IO.IOException or SocketException =>
+                "The connection dropped. When both devices are back on the same Wi-Fi, choose Try again.",
             ProtocolException => "The other device sent something unexpected, so the transfer stopped.",
             System.Security.Authentication.AuthenticationException => "The other device couldn't prove it's the paired device.",
             _ => "Something went wrong: " + e.Message,

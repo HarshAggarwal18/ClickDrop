@@ -6,6 +6,94 @@
         Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="14"
         Icon="/Assets/ClickDrop.ico">
+    <Window.Resources>
+        <!-- One transfer: used by Recent on Home and by the History page. -->
+        <DataTemplate x:Key="TransferRow">
+            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource HairlineBrush}" Padding="0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="Tile" Width="40" Height="40" CornerRadius="10" Background="{DynamicResource NeutralTintBrush}"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="TileGlyph" Text="{Binding KindGlyph}" FontFamily="{StaticResource IconFont}" FontSize="16"
+                                   Foreground="{DynamicResource NeutralInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                        <TextBlock TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding Title, Mode=OneWay}" FontWeight="Medium" />
+                            <Run Text="{Binding Peer, Mode=OneWay}" Foreground="{DynamicResource SubtleTextBrush}" />
+                        </TextBlock>
+                        <Grid x:Name="ProgressRow" Margin="0,7,0,0" Visibility="{Binding IsActive, Converter={StaticResource Visible}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ProgressBar Style="{StaticResource Bar}" VerticalAlignment="Center" Value="{Binding Progress, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Detail}" Style="{StaticResource Caption}" TextWrapping="NoWrap"
+                                       Margin="12,0,0,0" Typography.NumeralAlignment="Tabular" />
+                        </Grid>
+                        <TextBlock x:Name="DetailLine" Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,3,0,0"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="BadgePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock x:Name="BadgeGlyph" FontFamily="{StaticResource IconFont}" FontSize="11" VerticalAlignment="Center"
+                                       Margin="0,0,5,0" Foreground="{DynamicResource SubtleTextBrush}" />
+                            <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Content="Show in folder" Style="{StaticResource RowButton}" Click="OnShow"
+                                Visibility="{Binding CanShow, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
+                        <Button Content="Review" Style="{StaticResource RowButton}" Click="OnReview"
+                                ToolTip="Open the Review folder. Held files stay unopened until you decide."
+                                Visibility="{Binding CanReview, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
+                        <Button Content="Try again" Style="{StaticResource RowButton}" Click="OnRetry"
+                                Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
+                        <Button Content="&#xE711;" ToolTip="Cancel" AutomationProperties.Name="Cancel" Style="{StaticResource IconButton}"
+                                Click="OnCancel" Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter TargetName="DetailLine" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="BadgePanel" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="photo">
+                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource PhotoTintBrush}" />
+                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource PhotoInkBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="video">
+                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource VideoTintBrush}" />
+                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource VideoInkBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="doc">
+                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource DocTintBrush}" />
+                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource DocInkBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="ok">
+                    <Setter TargetName="BadgeGlyph" Property="Text" Value="&#xE73E;" />
+                    <Setter TargetName="BadgeGlyph" Property="Foreground" Value="{DynamicResource VerifiedTextBrush}" />
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource VerifiedTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="warn">
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource BrandTextBrush}" />
+                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="bad">
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="muted">
+                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="232" />
@@ -41,6 +129,7 @@
                 <StackPanel>
                     <RadioButton x:Name="TabHome" Content="Home" Tag="&#xE80F;" Style="{StaticResource NavItem}" IsChecked="True" Checked="OnTab" />
                     <RadioButton x:Name="TabDevices" Content="Devices" Tag="&#xE8EA;" Style="{StaticResource NavItem}" Checked="OnTab" />
+                    <RadioButton x:Name="TabHistory" Content="History" Tag="&#xE81C;" Style="{StaticResource NavItem}" Checked="OnTab" />
                     <RadioButton x:Name="TabSettings" Content="Settings" Tag="&#xE713;" Style="{StaticResource NavItem}" Checked="OnTab" />
                 </StackPanel>
             </DockPanel>
@@ -174,95 +263,7 @@
                 </Grid>
                 <TextBlock x:Name="NoTransfers" Text="Nothing sent or received yet. Files you move show up here, verified."
                            Style="{StaticResource Secondary}" Margin="0,6,0,0" />
-                <ItemsControl x:Name="TransferList" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource HairlineBrush}" Padding="0,12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border x:Name="Tile" Width="40" Height="40" CornerRadius="10" Background="{DynamicResource NeutralTintBrush}"
-                                            VerticalAlignment="Center">
-                                        <TextBlock x:Name="TileGlyph" Text="{Binding KindGlyph}" FontFamily="{StaticResource IconFont}" FontSize="16"
-                                                   Foreground="{DynamicResource NeutralInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding Title, Mode=OneWay}" FontWeight="Medium" />
-                                            <Run Text="{Binding Peer, Mode=OneWay}" Foreground="{DynamicResource SubtleTextBrush}" />
-                                        </TextBlock>
-                                        <Grid x:Name="ProgressRow" Margin="0,7,0,0" Visibility="{Binding IsActive, Converter={StaticResource Visible}}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <ProgressBar Style="{StaticResource Bar}" VerticalAlignment="Center" Value="{Binding Progress, Mode=OneWay}"
-                                                         IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" Style="{StaticResource Caption}" TextWrapping="NoWrap"
-                                                       Margin="12,0,0,0" Typography.NumeralAlignment="Tabular" />
-                                        </Grid>
-                                        <TextBlock x:Name="DetailLine" Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,3,0,0"
-                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <StackPanel x:Name="BadgePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                                            <TextBlock x:Name="BadgeGlyph" FontFamily="{StaticResource IconFont}" FontSize="11" VerticalAlignment="Center"
-                                                       Margin="0,0,5,0" Foreground="{DynamicResource SubtleTextBrush}" />
-                                            <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontSize="12" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                        <Button Content="Show in folder" Style="{StaticResource RowButton}" Click="OnShow"
-                                                Visibility="{Binding CanShow, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
-                                        <Button Content="Review" Style="{StaticResource RowButton}" Click="OnReview"
-                                                ToolTip="Open the Review folder. Held files stay unopened until you decide."
-                                                Visibility="{Binding CanReview, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
-                                        <Button Content="Try again" Style="{StaticResource RowButton}" Click="OnRetry"
-                                                Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
-                                        <Button Content="&#xE711;" ToolTip="Cancel" AutomationProperties.Name="Cancel" Style="{StaticResource IconButton}"
-                                                Click="OnCancel" Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" Margin="6,0,0,0" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                    <Setter TargetName="DetailLine" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="BadgePanel" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="photo">
-                                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource PhotoTintBrush}" />
-                                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource PhotoInkBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="video">
-                                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource VideoTintBrush}" />
-                                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource VideoInkBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="doc">
-                                    <Setter TargetName="Tile" Property="Background" Value="{DynamicResource DocTintBrush}" />
-                                    <Setter TargetName="TileGlyph" Property="Foreground" Value="{DynamicResource DocInkBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="ok">
-                                    <Setter TargetName="BadgeGlyph" Property="Text" Value="&#xE73E;" />
-                                    <Setter TargetName="BadgeGlyph" Property="Foreground" Value="{DynamicResource VerifiedTextBrush}" />
-                                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource VerifiedTextBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="warn">
-                                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource BrandTextBrush}" />
-                                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="bad">
-                                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-                                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="muted">
-                                    <Setter TargetName="BadgeGlyph" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <ItemsControl x:Name="TransferList" Focusable="False" ItemTemplate="{StaticResource TransferRow}" />
             </StackPanel>
         </ScrollViewer>
 
@@ -273,6 +274,18 @@
                 <TextBlock Text="Phones you paired. Only these can connect, and only to send or receive files you choose."
                            Style="{StaticResource Lead}" Margin="0,6,0,22" />
                 <TextBlock x:Name="NoDevices" Text="No phones yet." Style="{StaticResource Secondary}" Margin="0,0,0,12" />
+                <!-- Check connection: each step with a mark, then what to do. -->
+                <Border x:Name="CheckPanel" Style="{StaticResource Card}" Margin="0,0,0,14" Padding="20,18" Visibility="Collapsed">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock x:Name="CheckTitle" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                            <Button Content="&#xE711;" ToolTip="Close" AutomationProperties.Name="Close" Style="{StaticResource IconButton}"
+                                    HorizontalAlignment="Right" Click="OnCloseCheck" />
+                        </Grid>
+                        <StackPanel x:Name="CheckSteps" Margin="0,10,0,0" />
+                        <TextBlock x:Name="CheckSummary" Margin="0,12,0,0" TextWrapping="Wrap" FontWeight="Medium" />
+                    </StackPanel>
+                </Border>
                 <ItemsControl x:Name="DeviceList" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -326,8 +339,11 @@
                                     <Grid>
                                         <TextBlock Text="{Binding IdText}" Style="{StaticResource Caption}" FontFamily="{StaticResource MonoFont}"
                                                    VerticalAlignment="Center" />
-                                        <Button Content="Remove" Style="{StaticResource GhostButton}" Foreground="{DynamicResource DangerTextBrush}"
-                                                HorizontalAlignment="Right" Margin="0,0,-10,0" Click="OnForget" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,-10,0">
+                                            <Button Content="Check connection" Style="{StaticResource GhostButton}" Click="OnCheckConnection" />
+                                            <Button Content="Remove" Style="{StaticResource GhostButton}" Foreground="{DynamicResource DangerTextBrush}"
+                                                    Click="OnForget" />
+                                        </StackPanel>
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -337,6 +353,31 @@
                 <Button Content="Pair a new phone" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,4,0,0" Click="OnPair" />
                 <TextBlock Text="Removing a phone stops it at once: it can't connect, send or receive until you pair again."
                            Style="{StaticResource Caption}" Margin="0,14,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ───────────── History ───────────── -->
+        <ScrollViewer Grid.Column="1" x:Name="HistoryPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel Margin="44,34,44,32" MaxWidth="820">
+                <Grid>
+                    <TextBlock Text="History" Style="{StaticResource PageTitle}" />
+                    <Button x:Name="ClearHistoryButton" Content="Clear history" Style="{StaticResource GhostButton}" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Margin="0,0,-10,0" Click="OnClearHistory" />
+                </Grid>
+                <TextBlock x:Name="HistoryLead" Style="{StaticResource Lead}" Margin="0,6,0,18"
+                           Text="Everything sent and received, newest first. Names and results only; kept on this PC." />
+                <Grid Margin="0,0,0,8">
+                    <TextBox x:Name="HistorySearch" TextChanged="OnHistorySearch" Padding="34,8,10,8" FontSize="14"
+                             AutomationProperties.Name="Search history" />
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource SubtleTextBrush}"
+                               Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <TextBlock x:Name="HistoryHint" Text="Search by file, folder or device" Foreground="{DynamicResource SubtleTextBrush}"
+                               Margin="36,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                </Grid>
+                <TextBlock x:Name="NoHistory" Style="{StaticResource Secondary}" Margin="0,12,0,0" />
+                <ItemsControl x:Name="HistoryList" Focusable="False" ItemTemplate="{StaticResource TransferRow}" />
+                <Button x:Name="HistoryMore" Content="Show more" Style="{StaticResource GhostButton}" HorizontalAlignment="Center"
+                        Margin="0,12,0,0" Click="OnHistoryMore" />
             </StackPanel>
         </ScrollViewer>
 
@@ -436,6 +477,40 @@
                 <TextBlock Style="{StaticResource Caption}" Margin="4,10,0,0" TextWrapping="Wrap"
                            Text="ClickDrop never watches your clipboard. It reads it only when you press the send shortcut, and items a password manager marks as private are never sent." />
 
+                <TextBlock Text="Gaming" Style="{StaticResource SectionLabel}" />
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Gaming mode" Style="{StaticResource RowTitle}" />
+                                <TextBlock x:Name="GamingStateText" Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" x:Name="GamingPicker" MinWidth="200" VerticalAlignment="Center"
+                                      SelectionChanged="OnGamingPicked" AutomationProperties.Name="Gaming mode" />
+                        </Grid>
+                        <Border Style="{StaticResource Divider}" />
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Speed limit while gaming" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Leaves your connection free for the game. Sending and receiving both slow down; nothing stops."
+                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" x:Name="SpeedPicker" MinWidth="200" VerticalAlignment="Center"
+                                      SelectionChanged="OnGamingPicked" AutomationProperties.Name="Speed limit while gaming" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource Caption}" Margin="4,10,0,0" TextWrapping="Wrap"
+                           Text="In gaming mode, transfers keep going without pop-ups. Only failures and requests that need your answer appear; copied items wait for the paste shortcut." />
+
                 <TextBlock Text="Windows" Style="{StaticResource SectionLabel}" />
                 <Border Style="{StaticResource Group}">
                     <StackPanel>
@@ -483,6 +558,20 @@
                                            Margin="0,3,0,0" />
                             </StackPanel>
                             <Button Grid.Column="1" x:Name="PauseButton" Content="Pause" Style="{StaticResource RowButton}" Click="OnPause" />
+                        </Grid>
+                        <Border Style="{StaticResource Divider}" />
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Keep transfer history" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="File names, sizes and results of the last 1000 transfers, on this PC only. Turning it off clears it."
+                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="KeepHistorySwitch" Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Keep transfer history" Click="OnKeepHistoryToggled" />
                         </Grid>
                         <Border Style="{StaticResource Divider}" />
                         <Grid Margin="0,12">

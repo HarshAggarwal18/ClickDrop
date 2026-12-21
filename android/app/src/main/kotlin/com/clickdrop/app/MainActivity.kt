@@ -144,6 +144,7 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
     val approval by engine.approval.collectAsState()
     val inbox by engine.inboxItems.collectAsState()
     var pairing by remember { mutableStateOf(false) }
+    var history by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val p = LocalPalette.current
     val showPair = devices.isEmpty() || pairing || pairState != PairState.Idle
@@ -151,7 +152,7 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
     Scaffold(
         containerColor = p.background,
         bottomBar = {
-            if (!showPair) {
+            if (!showPair && !history) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
                     NavigationBar(containerColor = p.nav, tonalElevation = 0.dp) {
@@ -185,10 +186,13 @@ private fun Root(engine: Engine, tab: Int, onTab: (Int) -> Unit, onScan: () -> U
                     onTab(0)
                     ClickDropService.start(context)
                 })
+        } else if (history) {
+            com.clickdrop.app.ui.HistoryScreen(engine, padding, onClose = { history = false })
         } else when (tab) {
             1 -> InboxScreen(engine, padding)
             2 -> SettingsScreen(engine, padding, onPair = { pairing = true })
-            else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onSendFolder = onPickFolder, onPair = { pairing = true })
+            else -> HomeScreen(engine, padding, onSend = onPick, onSendMedia = onPickMedia, onSendFolder = onPickFolder, onPair = { pairing = true },
+                onHistory = { history = true })
         }
     }
 

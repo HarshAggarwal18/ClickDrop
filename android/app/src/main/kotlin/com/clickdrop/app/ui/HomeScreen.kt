@@ -51,7 +51,8 @@ import com.clickdrop.core.TransferState
 import kotlinx.coroutines.delay
 
 @Composable
-fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSendMedia: () -> Unit, onSendFolder: () -> Unit, onPair: () -> Unit) {
+fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSendMedia: () -> Unit, onSendFolder: () -> Unit, onPair: () -> Unit,
+               onHistory: () -> Unit = {}) {
     val devices by engine.devices.collectAsState()
     val transfers by engine.transfers.collectAsState()
     val reach by engine.reach.collectAsState()
@@ -142,6 +143,7 @@ fun HomeScreen(engine: Engine, padding: PaddingValues, onSend: () -> Unit, onSen
         item {
             SectionTitle("Recent") {
                 if (transfers.any { it.isFinished }) QuietButton("Clear") { engine.clearFinished() }
+                QuietButton("History", onClick = onHistory)
             }
         }
         if (transfers.isEmpty()) {
@@ -235,7 +237,7 @@ private fun arrival(autoReceive: Boolean) =
     if (autoReceive) "Its files arrive without asking" else "You approve its files first"
 
 @Composable
-private fun TransferRow(s: TransferSnapshot, engine: Engine) {
+internal fun TransferRow(s: TransferSnapshot, engine: Engine, fromHistory: Boolean = false) {
     val p = LocalPalette.current
     val outgoing = s.direction == TransferDirection.OUTGOING
     val names = s.files.map { it.name }
@@ -278,8 +280,9 @@ private fun TransferRow(s: TransferSnapshot, engine: Engine) {
                 !s.isFinished -> IconButton(onClick = { engine.cancel(s.id) }) { Icon(Icons.Close, "Cancel", Modifier.size(16.dp)) }
                 s.state == TransferState.DONE && held > 0 -> Badge("$held to check", p.amberText)
                 s.state == TransferState.DONE -> Badge("Verified", p.verifiedText)
-                outgoing -> IconButton(onClick = { engine.retry(s.id) }) { Icon(Icons.Retry, "Try again", Modifier.size(18.dp), tint = p.amberText) }
                 s.state == TransferState.CANCELED -> Badge("Canceled", p.secondary)
+                outgoing && !fromHistory -> IconButton(onClick = { engine.retry(s.id) }) { Icon(Icons.Retry, "Try again", Modifier.size(18.dp), tint = p.amberText) }
+                outgoing -> Badge("Not sent", p.dangerText)
                 else -> Badge("Didn't arrive", p.dangerText)
             }
         },

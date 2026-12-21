@@ -54,6 +54,8 @@ import com.clickdrop.app.ClipTileService
 import com.clickdrop.app.R
 import com.clickdrop.app.Engine
 import com.clickdrop.app.Format
+import com.clickdrop.core.CheckResult
+import com.clickdrop.core.ConnectionReport
 import com.clickdrop.core.TrustedDevice
 
 @SuppressLint("BatteryLife")
@@ -65,6 +67,8 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
     val focus = LocalFocusManager.current
     var autoSave by remember { mutableStateOf(engine.autoSaveMedia) }
     var clipMinutes by remember { mutableStateOf(engine.clipMinutes) }
+    var keepHistory by remember { mutableStateOf(engine.keepHistory) }
+    var checking by remember { mutableStateOf<Pair<String, ConnectionReport?>?>(null) }
     var clipHistory by remember { mutableStateOf(engine.keepClipHistory) }
     var name by remember { mutableStateOf(engine.deviceName()) }
     var removing by remember { mutableStateOf<TrustedDevice?>(null) }
@@ -101,6 +105,10 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                     Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
                         color = LocalPalette.current.secondary, modifier = Modifier.weight(1f))
                     if (devices.size > 1 && target?.pin != d.pin) QuietButton("Send here") { engine.setTarget(d.pin) }
+                    QuietButton("Check") {
+                        checking = d.name to null
+                        engine.checkConnection(d.pin) { r -> checking = d.name to r }
+                    }
                     QuietButton("Remove", color = LocalPalette.current.dangerText) { removing = d }
                 }
             }
@@ -186,6 +194,10 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
         SectionLabel("Privacy and security")
         Card {
             Secondary("Connections are encrypted, and both devices prove who they are with keys exchanged when you paired; this phone's key stays in its secure hardware. Only your local network is used. ClickDrop can't open, install or run anything on either device, and copied items are only sent when you choose to, and unknown devices are refused.", size = 13)
+            Hairline()
+            SwitchRow("Keep transfer history", "Names, sizes and results of the last 1000 transfers, on this phone only. Turning it off clears it.",
+                keepHistory) { keepHistory = it; engine.keepHistory = it }
+            Spacer(Modifier.height(6.dp))
             Row {
                 QuietButton(if (paused) "Resume connections" else "Pause all connections") {
                     if (paused) { engine.resume(); ClickDropService.start(context) } else { engine.pause(); ClickDropService.refresh(context) }
@@ -194,6 +206,35 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
         }
         Spacer(Modifier.height(18.dp))
         Secondary("ClickDrop ${BuildConfig.VERSION_NAME} · local network only", Modifier.fillMaxWidth(), center = true, size = 12)
+    }
+
+    checking?.let { (name, report) ->
+        AlertDialog(
+            onDismissRequest = { checking = null },
+            title = { Text(when { report == null -> "Checking $name…"; report.reachable -> "$name is reachable"; else -> "Can't reach $name" }) },
+            text = {
+                Column {
+                    if (report == null) Secondary("Looking at this phone's network and asking $name to answer.", size = 14)
+                    report?.steps?.forEach { step ->
+                        Row(Modifier.padding(vertical = 5.dp)) {
+                            val (mark, color) = when (step.result) {
+                                CheckResult.OK -> "✓" to LocalPalette.current.verifiedText
+                                CheckResult.WARNING -> "!" to LocalPalette.current.amberText
+                                CheckResult.PROBLEM -> "✕" to LocalPalette.current.dangerText
+                            }
+                            Text(mark, color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                            Column {
+                                Text(step.title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                                Secondary(step.detail, size = 13)
+                            }
+                        }
+                    }
+                    report?.let { Text(it.summary, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+                }
+            },
+            confirmButton = { TextButton({ checking = null }) { Text("Done", color = LocalPalette.current.text) } },
+            containerColor = LocalPalette.current.card,
+        )
     }
 
     removing?.let { d ->
