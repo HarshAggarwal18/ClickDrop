@@ -49,6 +49,50 @@ jobs:
           if (Test-Path "$dir\selftest.txt") { Get-Content "$dir\selftest.txt" } else { Write-Host "No report written" }
           exit $p.ExitCode
 
+      - name: Signing-key script makes a key Java (and so the Android build) can use
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'keytest'
+          powershell -ExecutionPolicy Bypass -File tools/make-android-signing-key.ps1 -OutFolder $out -NoPrompt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $pass = (Get-Content (Join-Path $out 'password.txt')).Trim()
+          $list = & keytool -list -keystore (Join-Path $out 'clickdrop-android.p12') -storetype PKCS12 -storepass $pass 2>&1 | Out-String
+          Write-Host $list
+          if ($list -notmatch 'PrivateKeyEntry') { Write-Host 'FAIL no private key in the file'; exit 1 }
+          Write-Host 'PASS the key file opens with its password and holds a signing key'
+          Remove-Item -Recurse -Force $out
+
+      - name: Install, update in place and uninstall (one ClickDrop per PC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($ok, $what) { if ($ok) { Write-Host "PASS $what" } else { Write-Host "FAIL $what"; $script:failed = $true } }
+          $failed = $false
+          $dl = Join-Path $env:TEMP 'Downloads'; New-Item -ItemType Directory -Force $dl | Out-Null
+          Copy-Item out\ClickDrop.exe (Join-Path $dl 'ClickDrop (1).exe')
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\ClickDrop\ClickDrop.exe'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClickDrop'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'ClickDrop.lnk'
+          Start-Process (Join-Path $dl 'ClickDrop (1).exe') -ArgumentList '--install-only' -Wait
+          Check (Test-Path $installed) 'a downloaded exe installs itself to one fixed folder'
+          Check (Test-Path $link) 'it appears in the Start menu'
+          Check ((Get-ItemProperty $key).DisplayVersion -match '^\d+\.\d+\.\d+$') 'it appears in Settings > Apps with its version'
+          Start-Process $installed -ArgumentList '--background'
+          Start-Sleep 8
+          # Running a download again (as after an update) replaces the running copy; only one is left.
+          Start-Process (Join-Path $dl 'ClickDrop (1).exe') -ArgumentList '--background'
+          Start-Sleep 15
+          $procs = @(Get-Process ClickDrop -ErrorAction SilentlyContinue)
+          Check ($procs.Count -eq 1) "one ClickDrop runs after an update (found $($procs.Count))"
+          Check ($procs.Count -ge 1 -and $procs[0].Path -eq $installed) 'the one running is the installed copy'
+          Start-Process $installed -ArgumentList '--uninstall','--quiet' -Wait
+          Start-Sleep 8
+          Check (@(Get-Process ClickDrop -ErrorAction SilentlyContinue).Count -eq 0) 'uninstall closes ClickDrop'
+          Check (-not (Test-Path $installed)) 'uninstall removes the app'
+          Check (-not (Test-Path $key)) 'uninstall removes it from Settings > Apps'
+          Check (-not (Test-Path $link)) 'uninstall removes the Start menu entry'
+          if ($failed) { exit 1 }
+
       - name: Screens as text (for reviewing without artifact access)
         if: always()
         shell: pwsh
@@ -88,17 +132,27 @@ jobs:
       - name: Signing key (only if the repository has one)
         env:
           KEYSTORE_BASE64: ${{ secrets.CLICKDROP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CLICKDROP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CLICKDROP_KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/clickdrop.jks"
-            echo "CLICKDROP_KEYSTORE=$RUNNER_TEMP/clickdrop.jks" >> "$GITHUB_ENV"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/clickdrop.p12"
+            echo "CLICKDROP_KEYSTORE=$RUNNER_TEMP/clickdrop.p12" >> "$GITHUB_ENV"
+            if [ -z "$KEY_ALIAS" ]; then
+              # The key made by tools/make-android-signing-key.ps1: find its name in the file.
+              alias=$(keytool -list -keystore "$RUNNER_TEMP/clickdrop.p12" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" 2>/dev/null \
+                | grep -i PrivateKeyEntry | head -1 | cut -d, -f1)
+              echo "CLICKDROP_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+            fi
+            echo "Signing with the permanent ClickDrop key: updates install over the previous version."
+          else
+            echo "::warning::No CLICKDROP_KEYSTORE_BASE64 secret: this APK uses a temporary key, so it can't update an earlier install. Run tools/make-android-signing-key.ps1 once to fix this."
           fi
 
       - name: Build
         working-directory: android
         env:
           CLICKDROP_KEYSTORE_PASSWORD: ${{ secrets.CLICKDROP_KEYSTORE_PASSWORD }}
-          CLICKDROP_KEY_ALIAS: ${{ secrets.CLICKDROP_KEY_ALIAS }}
           CLICKDROP_KEY_PASSWORD: ${{ secrets.CLICKDROP_KEY_PASSWORD }}
         run: |
           ./gradlew :core:test :app:assembleRelease --console=plain

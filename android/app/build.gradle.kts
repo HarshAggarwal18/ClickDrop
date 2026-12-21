@@ -20,8 +20,8 @@ android {
         applicationId = "com.clickdrop.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -29,9 +29,11 @@ android {
         if (keystoreFile != null) {
             create("release") {
                 storeFile = file(keystoreFile)
-                storePassword = System.getenv("CLICKDROP_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CLICKDROP_KEY_ALIAS") ?: "clickdrop"
-                keyPassword = System.getenv("CLICKDROP_KEY_PASSWORD") ?: System.getenv("CLICKDROP_KEYSTORE_PASSWORD")
+                // Empty secrets arrive as empty strings: treat them as missing.
+                fun env(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+                storePassword = env("CLICKDROP_KEYSTORE_PASSWORD")
+                keyAlias = env("CLICKDROP_KEY_ALIAS") ?: "clickdrop"
+                keyPassword = env("CLICKDROP_KEY_PASSWORD") ?: env("CLICKDROP_KEYSTORE_PASSWORD")
             }
         }
     }

@@ -49,7 +49,7 @@ object Notifications {
                 setShowBadge(false)
             },
             NotificationChannel(CH_CLIPS, "Copied on your PC", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Text, links and images you shared from your PC with Ctrl+Alt+C."
+                description = "Text, links and images copied on your PC."
             },
         ))
     }
@@ -74,6 +74,8 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openApp(context))
+            .addAction(0, "Send copied", PendingIntent.getActivity(context, 9, ClipSendActivity.intent(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(0, if (paused) "Resume" else "Pause",
                 action(context, 1, Intent(if (paused) ActionReceiver.RESUME else ActionReceiver.PAUSE)))
             .build()
@@ -170,11 +172,12 @@ object Notifications {
      * Something the PC shared: one notification, replaced by each newer item so an older one is never offered.
      * Links get an Open button; nothing opens unless you tap it. Images aren't previewed.
      */
-    fun clip(context: Context, item: ClipItem, minutes: Int, quiet: Boolean) {
+    fun clip(context: Context, item: ClipItem, minutes: Int, quiet: Boolean, copied: Boolean = false) {
+        val ready = if (copied) "On your clipboard, paste anywhere" else "tap Copy, then paste anywhere"
         val (title, text) = when (item.kind) {
-            ClipKind.LINK -> "Link from ${item.fromName}" to (Format.describeLink(item.text ?: "") + " · Open it?")
-            ClipKind.IMAGE -> "Image from ${item.fromName}" to "${Format.bytes((item.image?.size ?: 0).toLong())} · tap Copy, then paste anywhere"
-            ClipKind.TEXT -> "Text from ${item.fromName}" to Format.preview(item.text ?: "", 300)
+            ClipKind.LINK -> "Link from ${item.fromName}" to (Format.describeLink(item.text ?: "") + (if (copied) " · On your clipboard. Open it?" else " · Open it?"))
+            ClipKind.IMAGE -> "Image from ${item.fromName}" to "${Format.bytes((item.image?.size ?: 0).toLong())} · $ready"
+            ClipKind.TEXT -> "Text from ${item.fromName}" to (if (copied) "$ready\n" else "") + Format.preview(item.text ?: "", 300)
         }
         val b = NotificationCompat.Builder(context, CH_CLIPS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -198,7 +201,7 @@ object Notifications {
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             b.addAction(0, "Open", PendingIntent.getActivity(context, CLIP_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        b.addAction(0, "Copy", action(context, CLIP_ID + 1, Intent(ActionReceiver.COPY_CLIP)))
+        b.addAction(0, if (copied) "Copy again" else "Copy", action(context, CLIP_ID + 1, Intent(ActionReceiver.COPY_CLIP)))
         post(context, CLIP_ID, b.build())
     }
 

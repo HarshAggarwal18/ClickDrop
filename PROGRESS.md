@@ -2,7 +2,7 @@
 
 ## Version 1: send files both ways
 - [x] Protocol: TLS with pinned keys, QR pairing with six-digit check, push-only transfers, SHA-256 verification
-- [x] Windows app: tray, Ctrl+Alt+S from File Explorer, drag and drop, Send to menu, pairing window, progress capsule, approvals, save folder, Review (held), Mark of the Web, pause, start with Windows
+- [x] Windows app: tray, Ctrl+Shift+S from File Explorer, drag and drop, Send to menu, pairing window, progress capsule, approvals, save folder, Review (held), Mark of the Web, pause, start with Windows
 - [x] Android app: QR pairing, Share → ClickDrop (no picker with one PC), Send files, private Inbox (save, share, delete), approvals, pocket service, battery setting
 - [x] Automated tests (run on every push by GitHub Actions):
   - 45 .NET tests on Windows (Windows TLS): pairing, both directions, impostors, refusals, limits
@@ -16,8 +16,8 @@
 - [ ] Check on the Galaxy: receiving with the screen off, after a restart, on hotspot
 
 ## Version 2: copy here, paste there (v1.0.0)
-- [x] Ctrl+Alt+V pastes the latest text, link or image shared from the phone; expired or nothing shared → it says so, never an older item
-- [x] Phone: Share → ClickDrop for text, "Send to PC" in the text menu, Quick Settings tile, "Send copied" on Home; Ctrl+Alt+C sends the PC clipboard to the phone (Copy in the notification)
+- [x] Ctrl+Shift+V pastes the latest text, link or image shared from the phone; expired or nothing shared → it says so, never an older item
+- [x] Phone: Share → ClickDrop for text, "Send to PC" in the text menu, Quick Settings tile, "Send copied" on Home; Ctrl+Shift+C sends the PC selection to the phone
 - [x] Links pop up on the other device with Open (http links marked "Not secure", look-alike addresses shown as xn--)
 - [x] Changeable shortcuts (Settings → Shortcuts → Change; clash check, "pick a free one", turn off, default)
 - [x] History off by default (memory only); items marked private by their app (passwords, one-time codes) are never sent

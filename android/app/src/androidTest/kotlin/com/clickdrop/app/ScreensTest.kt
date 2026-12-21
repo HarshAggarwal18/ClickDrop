@@ -119,9 +119,28 @@ class ScreensTest {
             val rest = pc.send(phonePin, files.drop(2).map { OutgoingFile.fromFile(it) })
             assertEquals(TransferState.DONE, rest.state)
             engine.refreshInbox()
-            // A link copied on the PC (Ctrl+Alt+C) arrives as a clip and shows on Home with Open and Copy.
+            // A link copied on the PC (copied there, or Ctrl+Shift+C) arrives as a clip and shows on Home with Open and Copy.
             pc.sendClip(phonePin, ClipKind.LINK, "https://github.com/HarshAggarwal18/ClickDrop/releases", null)
             waitFor("the shared link") { engine.clip.value?.kind == ClipKind.LINK }
+            // It's already on the phone's clipboard (automatic copy is on by default).
+            waitFor("the link on the phone's clipboard") {
+                var text: String? = null
+                inst.runOnMainSync {
+                    text = ctx.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
+                }
+                text == "https://github.com/HarshAggarwal18/ClickDrop/releases"
+            }
+            // A newer copy replaces it: never the first one again.
+            pc.sendClip(phonePin, ClipKind.TEXT, "the newer copy", null)
+            waitFor("the newer copy on the phone's clipboard") {
+                var text: String? = null
+                inst.runOnMainSync {
+                    text = ctx.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
+                }
+                text == "the newer copy"
+            }
+            pc.sendClip(phonePin, ClipKind.LINK, "https://github.com/HarshAggarwal18/ClickDrop/releases", null)
+            waitFor("the shared link again") { engine.clip.value?.text?.startsWith("https://") == true }
             open(0)
             both("a04-home")
             open(1)

@@ -443,10 +443,24 @@ class Engine(private val context: Context) : NodeHost {
 
     fun isExpired(item: ClipItem) = System.currentTimeMillis() - item.receivedAt > clipMinutes * 60_000L
 
+    /** Put what the PC shares straight on this phone's clipboard (on by default). */
+    var autoCopy: Boolean
+        get() = prefs.getBoolean("clipAutoCopy", true)
+        set(value) = prefs.edit().putBoolean("clipAutoCopy", value).apply()
+
     private fun onClip(item: ClipItem) {
         _clip.value = item
         if (keepClipHistory && item.kind != ClipKind.IMAGE) _clipHistory.value = (listOf(item) + _clipHistory.value).take(20)
-        Notifications.clip(context, item, clipMinutes, quiet = uiVisible)
+        if (autoCopy) {
+            // Writing the clipboard is allowed in the background; reading it isn't.
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val copied = runCatching { PhoneClipboard.write(context, item) }.isSuccess
+                // Plain text arrives quietly; links still ask whether to open them.
+                Notifications.clip(context, item, clipMinutes, quiet = uiVisible || (copied && item.kind != ClipKind.LINK), copied = copied)
+            }
+        } else {
+            Notifications.clip(context, item, clipMinutes, quiet = uiVisible)
+        }
     }
 
     /** Copies the latest item from the PC. False when it has expired or there's nothing. */
@@ -498,7 +512,7 @@ class Engine(private val context: Context) : NodeHost {
                     else -> return@execute
                 }
                 _reach.value = Reach.REACHABLE
-                done(true, "$what sent to ${peer.name}. Paste with Ctrl+Alt+V.")
+                done(true, "$what sent to ${peer.name}. Paste on the PC with Ctrl+V.")
             } catch (e: ClickDropException) {
                 if (e.code == "unreachable") _reach.value = Reach.UNREACHABLE
                 done(false, e.message ?: Reasons.describe(e.code))

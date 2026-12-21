@@ -24,7 +24,7 @@ Files, copied text and links move between them on your own Wi-Fi. No account, no
 |:-:|---|---|
 | **1. Install** | Download `ClickDrop.exe` from [Releases](https://github.com/HarshAggarwal18/ClickDrop/releases/latest) and run it. Windows warns about unsigned apps: **More info → Run anyway**. Allow **Private networks** at the firewall prompt. | Download `ClickDrop.apk` from the same page and open it. Allow your file manager to install apps. Open ClickDrop and allow notifications. |
 | **2. Pair** | Right-click the amber bolt near the clock → **Pair a phone…** | Tap **Scan code**, point at the PC screen, and check that both show the **same six digits**. |
-| **3. Use** | Select files in File Explorer → **Ctrl + Alt + S** | Any app → **Share → ClickDrop** |
+| **3. Use** | Select files in File Explorer → **Ctrl + Shift + S** | Any app → **Share → ClickDrop** |
 
 > **Tip for Galaxy phones:** Settings → Apps → ClickDrop → Battery → **Unrestricted**, so files can arrive while the phone is in your pocket.
 > **Tip for Windows:** set your Wi-Fi to *Private* (Settings → Network & internet → Wi-Fi → your network). Campus and public Wi-Fi often block devices from seeing each other; your phone's hotspot works instead.
@@ -40,7 +40,7 @@ Click a section to open it.
 
 | From the PC | From the phone |
 |---|---|
-| Select files or folders in File Explorer, press **Ctrl + Alt + S** | Gallery, Files or any app → **Share → ClickDrop** |
+| Select files or folders in File Explorer, press **Ctrl + Shift + S** | Gallery, Files or any app → **Share → ClickDrop** |
 | Drag them onto the ClickDrop window | ClickDrop → **Send files**, the photo button, or the folder button |
 | Right-click → **Send to → ClickDrop** | |
 
@@ -61,13 +61,16 @@ Click a section to open it.
 
 <br>
 
-| Phone → PC | PC → phone |
-|---|---|
-| Copy something on the phone, then tap **Send copied** on ClickDrop's Home, the **Send copied** Quick Settings tile, or **Share → ClickDrop** / **Send to PC** in the text menu | Copy as usual (Ctrl + C), then press **Ctrl + Alt + C** |
-| On the PC, press **Ctrl + Alt + V** in any app | On the phone, tap **Copy** in the notification (or **Open** for a link) |
+| | Phone → PC | PC → phone |
+|---|---|---|
+| **Copy** | Select text → **Send to PC** in the text menu, or copy it and tap **Send copied** in the ClickDrop notification (or the Quick Settings tile) | Just copy (Ctrl + C). It's on the phone's clipboard a moment later |
+| **Paste** | **Ctrl + V** as usual, or **Ctrl + Shift + V** in any app | Paste as usual |
 
-- **Links pop up** on the other device with **Open** and **Copy**. Plain `http://` links say *Not secure*, and look-alike web addresses are shown in their real form.
-- **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Alt + V tells you instead of pasting something stale.
+- **Automatic on the PC:** whatever you copy reaches the phone by itself, and whatever the phone sends lands on the PC clipboard. Both can be switched off in Settings → Clipboard.
+- **One tap on the phone:** Android lets only your keyboard read the clipboard in the background, so sending from the phone takes one tap (Send to PC, Send copied or the tile). Your keyboard stays the same.
+- **Ctrl + Shift + C** copies what's selected right now and sends it, even if you didn't press Ctrl + C first.
+- **Links pop up** on the other device with **Open**. Plain `http://` links say *Not secure*, and look-alike web addresses are shown in their real form.
+- **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Shift + V tells you instead of pasting something stale, and an expired phone item is taken off the PC clipboard unless you copied something newer.
 - **Private stays private:** passwords and one-time codes that their app marks as sensitive are never sent. History is off unless you turn it on, and it is never saved to disk.
 - Pasting several lines into a terminal asks first.
 - Your usual Ctrl + C and Ctrl + V don't change.
@@ -117,11 +120,13 @@ Look through the other device's shared folders and copy what you need.
 
 | Keys | What it does |
 |---|---|
-| **Ctrl + Alt + S** | Send the files selected in File Explorer |
-| **Ctrl + Alt + V** | Paste the latest item shared from the phone |
-| **Ctrl + Alt + C** | Send this PC's clipboard to the phone |
-| **Ctrl + Alt + X** | Pause or resume every connection (emergency stop) |
-| **Ctrl + Alt + R** | Open the received-files folder |
+| **Ctrl + Shift + S** | Send the files selected in File Explorer (in other apps it stays their own shortcut, such as Save As) |
+| **Ctrl + Shift + V** | Paste the latest item shared from the phone |
+| **Ctrl + Shift + C** | Copy what's selected and send it to the phone |
+| **Ctrl + Shift + X** | Pause or resume every connection (emergency stop) |
+| **Ctrl + Shift + R** | Open the received-files folder |
+
+While ClickDrop runs, Ctrl + Shift + V, C, X and R are ClickDrop's in every app. That replaces, for example, "paste as plain text" (Ctrl + Shift + V) or reload without cache (Ctrl + Shift + R) in browsers. In terminals, Ctrl + Shift + C still copies.
 
 To change one: **Settings → Shortcuts → Change**, then press the keys you want. ClickDrop tells you straight away if Windows or another ClickDrop shortcut already uses them, or you can choose **Pick a free one**. A shortcut needs at least two of Ctrl, Alt and Shift (or the Windows key), so normal typing is never affected.
 
@@ -154,7 +159,7 @@ Full details: [docs/SECURITY.md](docs/SECURITY.md).
 | Files only arrive when the phone is open | Galaxy: Settings → Apps → ClickDrop → Battery → **Unrestricted**. |
 | The PC isn't found at all | Windows Wi-Fi set to **Private**? Did you allow ClickDrop at the firewall prompt? |
 | A file is in `Review (held)` | It's a program, script, archive or doesn't match its name. Look at it before moving it out. |
-| Ctrl + Alt + V says “expired” | Share it again from the phone, or allow longer in Settings → Clipboard. |
+| Ctrl + Shift + V says “expired” | Share it again from the phone, or allow longer in Settings → Clipboard. |
 | A new phone version won't install | Test builds use a temporary signing key: uninstall the old ClickDrop first, then pair again. |
 </details>
 
@@ -173,7 +178,7 @@ Full details: [docs/SECURITY.md](docs/SECURITY.md).
 ## First test
 
 1. Pair. Then turn off the internet on the router (or unplug its internet cable), but keep Wi-Fi on.
-2. On the PC, select a video in File Explorer and press **Ctrl + Alt + S**.
+2. On the PC, select a video in File Explorer and press **Ctrl + Shift + S**.
 3. On the phone, select several photos in Gallery → **Share → ClickDrop**. They appear in `Downloads\ClickDrop`.
 4. ClickDrop already checks every file's SHA-256. To check yourself, send the video back from the phone's Inbox and compare in PowerShell:
    ```powershell

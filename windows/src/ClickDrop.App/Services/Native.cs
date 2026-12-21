@@ -36,6 +36,39 @@ public sealed class HotkeyManager : IDisposable
         return ok;
     }
 
+    /// <summary>
+    /// Gives a shortcut's keys back to the app in front, as if ClickDrop weren't listening, so
+    /// Ctrl+Shift+S still means Save As outside File Explorer.
+    /// </summary>
+    public void PassThrough(int id, Shortcut shortcut)
+    {
+        if (!_actions.TryGetValue(id, out Action? action)) return;
+        UnregisterHotKey(_source.Handle, id);
+        try
+        {
+            var mods = new List<byte>();
+            if (shortcut.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Control)) mods.Add(0x11);
+            if (shortcut.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)) mods.Add(0x10);
+            if (shortcut.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Alt)) mods.Add(0x12);
+            if (shortcut.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Windows)) mods.Add(0x5B);
+            // Press only the modifiers that were already let go, and release only those.
+            List<byte> pressed = mods.Where(m => (GetAsyncKeyState(m) & 0x8000) == 0).ToList();
+            foreach (byte m in pressed) keybd_event(m, 0, 0, UIntPtr.Zero);
+            byte vk = (byte)shortcut.VirtualKey;
+            keybd_event(vk, 0, 0, UIntPtr.Zero);
+            keybd_event(vk, 0, KeyUp, UIntPtr.Zero);
+            foreach (byte m in pressed) keybd_event(m, 0, KeyUp, UIntPtr.Zero);
+        }
+        finally
+        {
+            // Take the shortcut back once the synthetic keys have been delivered.
+            _source.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                if (_actions.ContainsKey(id)) RegisterHotKey(_source.Handle, id, shortcut.NativeModifiers | ModNoRepeat, shortcut.VirtualKey);
+            });
+        }
+    }
+
     public void Unregister(int id)
     {
         if (_actions.Remove(id)) UnregisterHotKey(_source.Handle, id);
@@ -72,6 +105,10 @@ public sealed class HotkeyManager : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private const uint KeyUp = 0x2;
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 }
 
 public sealed record ExplorerResult(IReadOnlyList<string> Files, string? Problem);
@@ -82,6 +119,12 @@ public static class ExplorerSelection
     private static readonly Guid SidTopLevelBrowser = new("4C96BE40-915C-11CF-99D3-00AA004AE837");
     private static readonly Guid IidShellBrowser = new("000214E2-0000-0000-C000-000000000046");
     private const uint FileAttributeOffline = 0x1000, FileAttributeRecallOnOpen = 0x40000, FileAttributeRecallOnDataAccess = 0x400000;
+
+    /// <summary>True when a File Explorer window is in front.</summary>
+    public static bool InFront() => ClassName(GetForegroundWindow()) is "CabinetWClass" or "ExploreWClass";
+
+    /// <summary>True when nothing that could use a key press is in front (the desktop or the taskbar).</summary>
+    public static bool NothingInFront() => ClassName(GetForegroundWindow()) is "" or "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
 
     public static ExplorerResult Get()
     {

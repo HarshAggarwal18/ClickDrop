@@ -200,8 +200,8 @@ private fun ClipCard(engine: Engine, paused: Boolean) {
                     Spacer(Modifier.height(3.dp))
                     Secondary(
                         if (paused) "Resume ClickDrop to share copied items."
-                        else "On the PC, copy and press Ctrl+Alt+C: it pops up here. From this phone: copy, then tap Send copied " +
-                            "(also in Quick Settings), or select text → Send to PC. Paste on the PC with Ctrl+Alt+V.",
+                        else "Copy anything on the PC and it's on this phone's clipboard too. From this phone: select text → Send to PC, " +
+                            "or copy, then tap Send copied in the notification. Paste on the PC with Ctrl+V.",
                         size = 13,
                     )
                 }
@@ -292,7 +292,7 @@ internal fun TransferRow(s: TransferSnapshot, engine: Engine, fromHistory: Boole
         },
         trailing = {
             when {
-                !s.isFinished -> IconButton(onClick = { engine.cancel(s.id) }) { Icon(Icons.Close, "Cancel", Modifier.size(16.dp)) }
+                !s.isFinished -> QuietButton("Cancel", color = p.dangerText) { engine.cancel(s.id) }
                 s.state == TransferState.DONE && held > 0 -> Badge("$held to check", p.amberText)
                 s.state == TransferState.DONE -> Badge("Verified", p.verifiedText)
                 s.state == TransferState.CANCELED -> Badge("Canceled", p.secondary)

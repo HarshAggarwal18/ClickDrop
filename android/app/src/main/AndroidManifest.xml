@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Asked only while scanning the pairing code. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Fingerprint or screen lock before file browsing turns on. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

@@ -55,12 +55,18 @@ public sealed class Settings
     [JsonPropertyName("startAtSignIn")] public bool StartAtSignIn { get; set; }
     [JsonPropertyName("sendToMenu")] public bool SendToMenu { get; set; }
     [JsonPropertyName("preferredDevice")] public string? PreferredDevice { get; set; }
-    /// <summary>"send", "pause", "received" → "Ctrl+Alt+S" or "off". Missing means the default.</summary>
+    /// <summary>"send", "pause", "received" → "Ctrl+Shift+S" or "off". Missing means the default.</summary>
     [JsonPropertyName("shortcuts")] public Dictionary<string, string> Shortcuts { get; set; } = new();
+    /// <summary>2 = the Ctrl+Shift defaults of 1.1. Older settings are moved to them once.</summary>
+    [JsonPropertyName("shortcutScheme")] public int ShortcutScheme { get; set; }
     /// <summary>Minutes a copied item from the phone stays pasteable.</summary>
     [JsonPropertyName("clipMinutes")] public int ClipMinutes { get; set; } = 2;
     /// <summary>Keep earlier copied items (text and links) while ClickDrop runs. Off by default; never saved to disk.</summary>
     [JsonPropertyName("clipHistory")] public bool ClipHistory { get; set; }
+    /// <summary>Send everything copied on this PC to the phone straight away (skipping items marked private).</summary>
+    [JsonPropertyName("clipAutoSend")] public bool ClipAutoSend { get; set; } = true;
+    /// <summary>Put items from the phone on this PC's clipboard as they arrive, so plain Ctrl+V pastes them.</summary>
+    [JsonPropertyName("clipAutoPlace")] public bool ClipAutoPlace { get; set; } = true;
     /// <summary>Keep a list of finished transfers (names, sizes, results) on this PC.</summary>
     [JsonPropertyName("keepHistory")] public bool KeepHistory { get; set; } = true;
     /// <summary>Quiet pop-ups and cap transfer speed: never, automatically in full-screen games, or always.</summary>

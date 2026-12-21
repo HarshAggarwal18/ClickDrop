@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
      * Fingerprint, face or the screen lock. A screen lock is required: browsing switches off when the phone
      * locks, which means nothing without one.
      */
-    private fun verifyOwner(title: String, done: (String?) -> Unit) {
+    @androidx.annotation.VisibleForTesting
+    internal fun verifyOwner(title: String, done: (String?) -> Unit) {
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
         if (keyguard?.isDeviceSecure != true) {
             done("Set a screen lock (PIN, pattern or password) in your phone's settings first. Browsing switches off when the phone locks, so it needs one.")
@@ -110,11 +111,18 @@ class MainActivity : ComponentActivity() {
             } else {
                 @Suppress("DEPRECATION") builder.setDeviceCredentialAllowed(true)
             }
-            builder.build().authenticate(android.os.CancellationSignal(), mainExecutor,
-                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = done(null)
-                    override fun onAuthenticationError(code: Int, message: CharSequence?) = done("Not confirmed: $message")
-                })
+            // Answer once only: some phones report an error after success when the prompt closes.
+            var answered = false
+            val once: (String?) -> Unit = { problem -> if (!answered) { answered = true; done(problem) } }
+            try {
+                builder.build().authenticate(android.os.CancellationSignal(), mainExecutor,
+                    object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = once(null)
+                        override fun onAuthenticationError(code: Int, message: CharSequence?) = once("Not confirmed: $message")
+                    })
+            } catch (e: Exception) {
+                once("Couldn't ask for your fingerprint or screen lock (${e.javaClass.simpleName}). Nothing was turned on.")
+            }
         } else {
             @Suppress("DEPRECATION")
             val intent = keyguard.createConfirmDeviceCredentialIntent(title, "Confirm it's you")

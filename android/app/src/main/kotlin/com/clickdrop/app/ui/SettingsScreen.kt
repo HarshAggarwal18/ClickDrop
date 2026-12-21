@@ -70,6 +70,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
     var keepHistory by remember { mutableStateOf(engine.keepHistory) }
     var checking by remember { mutableStateOf<Pair<String, ConnectionReport?>?>(null) }
     var clipHistory by remember { mutableStateOf(engine.keepClipHistory) }
+    var autoCopy by remember { mutableStateOf(engine.autoCopy) }
     var name by remember { mutableStateOf(engine.deviceName()) }
     var removing by remember { mutableStateOf<TrustedDevice?>(null) }
     val power = context.getSystemService(PowerManager::class.java)
@@ -99,7 +100,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                     d.autoReceive) { engine.setAutoReceive(d.pin, it) }
                 Spacer(Modifier.height(8.dp))
                 SwitchRow("Share copied items",
-                    "Text, links and images you choose to share with Ctrl+Alt+C or Send copied. Never read in the background.",
+                    "Text, links and images copied on the PC, and what you send with Send copied. This phone's clipboard is never read in the background.",
                     d.clipboard) { engine.setClipboardAllowed(d.pin, it) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
@@ -125,6 +126,14 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
 
         SectionLabel("Copy and paste")
         Card {
+            SwitchRow("Copy what my PC sends", "Anything your PC copies lands on this phone's clipboard, ready to paste. Off: tap Copy in the notification.", autoCopy) {
+                autoCopy = it; engine.autoCopy = it
+            }
+            Hairline()
+            Text("Send to your PC", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Spacer(Modifier.height(3.dp))
+            Secondary("Select text and tap Send to PC in the menu that appears. Or copy anything, then tap Send copied in the ClickDrop notification or the Quick Settings tile. Android lets only your keyboard read the clipboard in the background, so one tap is needed.", size = 13)
+            Hairline()
             Text("Forget shared items after", fontWeight = FontWeight.Medium, fontSize = 16.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +148,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Secondary("After that, Copy and Ctrl+Alt+V say it expired instead of pasting something old.", size = 13)
+            Secondary("After that, Copy and Ctrl+Shift+V say it expired instead of pasting something old.", size = 13)
             Hairline()
             SwitchRow("Keep recent items", "Off by default. Text and links only, in memory until ClickDrop stops.", clipHistory) {
                 clipHistory = it; engine.keepClipHistory = it

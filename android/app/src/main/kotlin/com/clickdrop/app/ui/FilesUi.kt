@@ -97,7 +97,8 @@ fun SharingSection(engine: Engine) {
         val target = pc ?: return
         actions.verifyOwner("Let ${target.name} browse this phone") { problem ->
             if (problem != null) notice = problem
-            else engine.sharing.turnOn(target.pin, target.name, minutes)
+            else runCatching { engine.sharing.turnOn(target.pin, target.name, minutes) }
+                .onFailure { engine.sharing.turnOff(); notice = "Couldn't turn on browsing: ${it.message}" }
         }
     }
 

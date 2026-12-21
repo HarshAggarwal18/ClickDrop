@@ -36,22 +36,22 @@ TONES = {
 
 STEPS = [
     ("1", "Pair once", "Scan the PC's QR code,", "match six digits"),
-    ("2", "Send", "Ctrl+Alt+S on the PC,", "Share → ClickDrop on the phone"),
+    ("2", "Send", "Ctrl+Shift+S on the PC,", "Share → ClickDrop on the phone"),
     ("3", "Verified", "Encrypted on your Wi-Fi,", "checked with SHA-256"),
     ("4", "Lands safely", "Nothing opens by itself,", "app installers refused"),
 ]
 
 CARDS = [
     ("Up", "amber", "Send files", "Both ways", [
-        "Ctrl+Alt+S in File Explorer",
+        "Ctrl+Shift+S in File Explorer",
         "Share → ClickDrop on the phone",
         "Drag and drop, whole folders",
         "Original quality, any size",
         "Progress, cancel, try again",
     ]),
     ("Clipboard", "teal", "Copy and paste", "Both ways", [
-        "Ctrl+Alt+V pastes from the phone",
-        "Ctrl+Alt+C sends to the phone",
+        "Copy on the PC: on the phone too",
+        "Ctrl+Shift+V pastes from the phone",
         "Text, links, code and images",
         "Links pop up with Open",
         "Expires in 2 min, never stale",
@@ -79,7 +79,7 @@ CARDS = [
     ]),
     ("Settings", "slate", "Your control", "Anytime", [
         "Change any shortcut",
-        "Ctrl+Alt+X pauses everything",
+        "Ctrl+Shift+X pauses everything",
         "Auto-receive per device",
         "Remove a device in one click",
         "Light and dark, PC and phone",

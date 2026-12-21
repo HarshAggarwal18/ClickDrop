@@ -14,7 +14,7 @@ public enum ShortcutAction
     SendClipboard = 5,
 }
 
-/// <summary>A system-wide key combination, such as Ctrl+Alt+S. Stored in settings as that text.</summary>
+/// <summary>A system-wide key combination, such as Ctrl+Shift+S. Stored in settings as that text.</summary>
 public readonly record struct Shortcut(ModifierKeys Modifiers, Key Key)
 {
     private static readonly (ModifierKeys Mod, string Name)[] Order =
@@ -117,7 +117,7 @@ public static class ShortcutInfo
         _ => "Open received files",
     };
 
-    public static Shortcut Default(ShortcutAction a) => new(ModifierKeys.Control | ModifierKeys.Alt, a switch
+    public static Shortcut Default(ShortcutAction a) => new(ModifierKeys.Control | ModifierKeys.Shift, a switch
     {
         ShortcutAction.Send => Key.S,
         ShortcutAction.Pause => Key.X,
@@ -132,8 +132,8 @@ public static class ShortcutInfo
         Key letter = Default(a).Key;
         var sets = new[]
         {
-            ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift,
             ModifierKeys.Control | ModifierKeys.Shift,
+            ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift,
             ModifierKeys.Windows | ModifierKeys.Alt,
             ModifierKeys.Windows | ModifierKeys.Shift,
             ModifierKeys.Control | ModifierKeys.Alt,
@@ -149,7 +149,7 @@ public static class ShortcutInfo
         };
         foreach (Key k in others)
         {
-            yield return new Shortcut(ModifierKeys.Control | ModifierKeys.Alt, k);
+            yield return new Shortcut(ModifierKeys.Control | ModifierKeys.Shift, k);
             yield return new Shortcut(ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, k);
         }
     }

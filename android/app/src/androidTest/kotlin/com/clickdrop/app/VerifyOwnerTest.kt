@@ -1,0 +1,47 @@
+package com.clickdrop.app
+
+import android.os.ParcelFileDescriptor
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Turning on browsing asks for the fingerprint or screen lock. On 1.0 this crashed the app
+ * (the fingerprint permission was missing). With a PIN set, the prompt must open, and backing
+ * out of it must report "not confirmed" without the app closing.
+ */
+@RunWith(AndroidJUnit4::class)
+class VerifyOwnerTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+
+    @Test
+    fun fingerprintPromptOpensAndBackingOutDoesNotCrash() {
+        shell("locksettings set-pin 1357")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                Thread.sleep(1500)
+                val answered = CountDownLatch(1)
+                var result: String? = "none"
+                scenario.onActivity { it.verifyOwner("Let your PC browse this phone") { r -> result = r; answered.countDown() } }
+                Thread.sleep(2500)
+                shell("input keyevent 4")
+                assertTrue("The prompt never answered", answered.await(15, TimeUnit.SECONDS))
+                assertTrue("Unexpected answer: $result", result?.startsWith("Not confirmed") == true)
+                Thread.sleep(500)
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            }
+        } finally {
+            shell("locksettings clear --old 1357")
+        }
+    }
+}

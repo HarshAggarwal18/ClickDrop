@@ -220,6 +220,20 @@ public static class SelfTest
         Check(new Shortcut(ModifierKeys.Control, Key.C).Problem() is not null, "Ctrl+C can't be taken (normal copy keeps working)");
         Check(new Shortcut(ModifierKeys.Shift, Key.A).Problem() is not null, "Shift+A can't be taken (typing keeps working)");
         Check(new Shortcut(ctrlAlt, Key.S).Problem() is null, "Ctrl+Alt+S is allowed");
+        Check(ShortcutInfo.All.All(a => ShortcutInfo.Default(a).Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)),
+            "every default shortcut is Ctrl+Shift+key");
+        Check(ShortcutInfo.Default(ShortcutAction.Send).ToString() == "Ctrl+Shift+S" && ShortcutInfo.Default(ShortcutAction.PasteFromPhone).ToString() == "Ctrl+Shift+V"
+            && ShortcutInfo.Default(ShortcutAction.SendClipboard).ToString() == "Ctrl+Shift+C", "defaults are Ctrl+Shift+S, V and C");
+
+        // Settings from 1.0 (Ctrl+Alt) move to the new defaults once.
+        var old = Settings.Load();
+        old.ShortcutScheme = 0;
+        old.Shortcuts["send"] = "Ctrl+Alt+S";
+        old.Save();
+        var moved = new AppController(Application.Current.Dispatcher);
+        Check(moved.ShortcutFor(ShortcutAction.Send)?.ToString() == "Ctrl+Shift+S" && Settings.Load().ShortcutScheme == 2,
+            "a 1.0 Ctrl+Alt shortcut moves to Ctrl+Shift on update");
+        moved.Dispose();
 
         // A clash with another program, played by a second registration.
         var probe = new Shortcut(ctrlAlt | ModifierKeys.Shift, Key.F12);
@@ -244,6 +258,17 @@ public static class SelfTest
         app.SetShortcut(ShortcutAction.Send, ShortcutInfo.Default(ShortcutAction.Send));
         app.SetShortcut(ShortcutAction.Received, ShortcutInfo.Default(ShortcutAction.Received));
         Check(Settings.Load().Shortcuts.Count == 0, "going back to the defaults leaves nothing custom behind");
+    }
+
+    /// <summary>Lets queued window messages (clipboard notices, key presses) be handled for a moment.</summary>
+    private static void Pump(TimeSpan time)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer(time, System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => frame.Continue = false, Application.Current.Dispatcher);
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        timer.Stop();
     }
 
     private static void RunClipChecks()
@@ -278,6 +303,39 @@ public static class SelfTest
 
         Check(ClipText.DescribeLink("https://www.\u0430pple.com/login").Contains("xn--"), "a look-alike web address shows its real (xn--) form");
         Check(ClipText.DescribeLink("http://example.com/").StartsWith("Not secure"), "an http link is labelled not secure");
+
+        // Automatic copy: Windows reports each copy, ClickDrop's own writes are recognised, expiry only clears its own item.
+        int changes = 0;
+        using (var watcher = new ClipboardWatcher(() => changes++))
+        {
+            Clipboard.SetText("copied on the PC");
+            Pump(TimeSpan.FromMilliseconds(400));
+            Check(changes > 0, "a copy on this PC is noticed straight away (for sending it automatically)");
+        }
+        Check(ClipboardBridge.Write(text) && ClipboardBridge.LastWritten == ClipboardBridge.Sequence,
+            "what ClickDrop puts on the clipboard is recognised, so it isn't sent straight back");
+        uint placed = ClipboardBridge.LastWritten;
+        ClipboardBridge.ClearIf(placed);
+        Check(ClipboardBridge.Read() is null, "an expired item from the phone is taken off the clipboard");
+        ClipboardBridge.Write(text);
+        placed = ClipboardBridge.LastWritten;
+        Clipboard.SetText("something newer");
+        ClipboardBridge.ClearIf(placed);
+        Check(ClipboardBridge.Read()?.Text == "something newer", "expiry never removes something you copied afterwards");
+
+        // The send shortcut copies what's selected now (not an older copy).
+        Clipboard.SetText("click");
+        var box = new System.Windows.Controls.TextBox { Text = "the newer selection", FontSize = 20 };
+        var window = new Window { Content = box, Width = 420, Height = 120, Topmost = true, ShowActivated = true, Title = "Selection test" };
+        window.Show();
+        window.Activate();
+        box.Focus();
+        box.SelectAll();
+        Pump(TimeSpan.FromMilliseconds(300));
+        var copy = System.Threading.Tasks.Task.Run(() => ClipboardBridge.CopySelection(TimeSpan.FromSeconds(2)));
+        while (!copy.IsCompleted) Pump(TimeSpan.FromMilliseconds(50));
+        Check(copy.Result && ClipboardBridge.Read()?.Text == "the newer selection", "the send shortcut takes the current selection, not the earlier copy");
+        window.Close();
 
         var app = new AppController(Application.Current.Dispatcher);
         app.OnClip(text with { ReceivedAt = DateTimeOffset.UtcNow.AddMinutes(-3) });

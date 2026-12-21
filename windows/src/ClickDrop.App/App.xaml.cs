@@ -37,6 +37,20 @@ public partial class App : Application
             return;
         }
 
+        if (args.Contains("--uninstall"))
+        {
+            Installer.Uninstall(quiet: args.Contains("--quiet"));
+            Shutdown(0);
+            return;
+        }
+        // Run from a download or an older copy: install or update, then hand over to the installed copy.
+        bool installOnly = args.Contains("--install-only");
+        if (Installer.InstallAndHandOver(args.Where(a => a != "--install-only").ToArray(), launch: !installOnly) || installOnly)
+        {
+            Shutdown(0);
+            return;
+        }
+
         _instance = new SingleInstance();
         if (!_instance.IsFirst)
         {

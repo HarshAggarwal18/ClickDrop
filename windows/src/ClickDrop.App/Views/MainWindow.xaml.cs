@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         ClipMinutesPicker.SelectedItem = ClipMinutesPicker.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == _app.Settings.ClipMinutes)
                                          ?? ClipMinutesPicker.Items[1];
         ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
+        ClipAutoSendSwitch.IsChecked = _app.Settings.ClipAutoSend;
+        ClipAutoPlaceSwitch.IsChecked = _app.Settings.ClipAutoPlace;
         KeepHistorySwitch.IsChecked = _app.Settings.KeepHistory;
         BuildGaming();
         FilesPage.Attach(_app);
@@ -323,8 +325,9 @@ public partial class MainWindow : Window
         {
             ClipGlyph.Text = "\uE77F";
             ClipTitle.Text = "Nothing shared from your phone yet";
-            ClipDetail.Text = "On the phone, copy something and tap the ClickDrop tile, or Share → ClickDrop." +
-                              (paste is null ? "" : $" Then press {paste} here to paste it.");
+            ClipDetail.Text = "On the phone, select text and tap Send to PC in the menu, or copy it and tap Send copied in the ClickDrop notification." +
+                              (paste is null ? "" : $" Then press {paste} here to paste it.") +
+                              (_app.Settings.ClipAutoSend ? " What you copy on this PC goes to your phone by itself." : "");
             return;
         }
         bool expired = _app.IsExpired(c);
@@ -374,6 +377,8 @@ public partial class MainWindow : Window
     }
 
     private void OnClipHistoryToggled(object sender, RoutedEventArgs e) => _app.SetClipHistory(ClipHistorySwitch.IsChecked == true);
+    private void OnClipAutoSendToggled(object sender, RoutedEventArgs e) => _app.SetClipAutoSend(ClipAutoSendSwitch.IsChecked == true);
+    private void OnClipAutoPlaceToggled(object sender, RoutedEventArgs e) => _app.SetClipAutoPlace(ClipAutoPlaceSwitch.IsChecked == true);
 
     private void BuildShortcuts()
     {

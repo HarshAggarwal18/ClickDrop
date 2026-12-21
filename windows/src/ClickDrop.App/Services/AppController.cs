@@ -65,6 +65,13 @@ public sealed class AppController : INodeHost, IDisposable
     {
         _ui = ui;
         Settings = Settings.Load();
+        if (Settings.ShortcutScheme < 2)
+        {
+            // 1.1 moved every shortcut to Ctrl+Shift; older choices give way once.
+            Settings.Shortcuts.Clear();
+            Settings.ShortcutScheme = 2;
+            Settings.Save();
+        }
         Identity = IdentityStore.LoadOrCreate();
         Trust = new TrustStore(Path.Combine(AppPaths.Config, "devices.json"));
         Storage = new SwitchableStorage(MakeStorage(Settings.SaveFolder));
@@ -251,6 +258,8 @@ public sealed class AppController : INodeHost, IDisposable
 
         _hotkeys = new HotkeyManager();
         RegisterShortcuts();
+        _clipWatcher = new ClipboardWatcher(OnPcClipboardChanged);
+        RefreshIntegration();
 
         _tray = new TrayIcon(this);
         _presenceTimer.Start();
@@ -263,6 +272,7 @@ public sealed class AppController : INodeHost, IDisposable
         _presenceTimer.Stop();
         Sharing.Dispose();
         _hotkeys?.Dispose();
+        _clipWatcher?.Dispose();
         _tray?.Dispose();
         try { Node.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
     }
@@ -276,7 +286,7 @@ public sealed class AppController : INodeHost, IDisposable
 
     // ───────────────────────── devices ─────────────────────────
 
-    /// <summary>Where Ctrl+Alt+S and drops go: the chosen device, else the one seen most recently.</summary>
+    /// <summary>Where the send shortcut and drops go: the chosen device, else the one seen most recently.</summary>
     public TrustedDevice? Target()
     {
         IReadOnlyList<TrustedDevice> all = Trust.All();
@@ -358,6 +368,12 @@ public sealed class AppController : INodeHost, IDisposable
 
     public void SendFromExplorer()
     {
+        // Ctrl+Shift+S is Save As in most apps: outside File Explorer, hand the keys back to the app.
+        if (!ExplorerSelection.InFront() && !ExplorerSelection.NothingInFront() && ShortcutFor(ShortcutAction.Send) is Shortcut own)
+        {
+            _hotkeys?.PassThrough((int)ShortcutAction.Send, own);
+            return;
+        }
         ExplorerResult selection = ExplorerSelection.Get();
         if (selection.Files.Count > 0) SendFiles(selection.Files);
         if (selection.Problem is not null) Capsule().ShowMessage(selection.Files.Count > 0 ? "Some files were skipped" : "Nothing to send", selection.Problem, isError: selection.Files.Count == 0);
@@ -615,6 +631,20 @@ public sealed class AppController : INodeHost, IDisposable
         SaveSettings();
     }
 
+    /// <summary>Points the sign-in and Send to entries at this copy (after an update or a move to the installed folder).</summary>
+    private void RefreshIntegration()
+    {
+        try
+        {
+            if (Settings.StartAtSignIn) Integration.SetStartAtSignIn(true);
+            if (Settings.SendToMenu) Integration.SetSendToMenu(true);
+        }
+        catch (Exception e)
+        {
+            Log.Error("Couldn't refresh the sign-in and Send to entries", e);
+        }
+    }
+
     public void SetStartAtSignIn(bool enabled)
     {
         try
@@ -660,26 +690,34 @@ public sealed class AppController : INodeHost, IDisposable
     public void OnClip(ClipItem c)
     {
         LatestClip = c;
+        bool placed = Settings.ClipAutoPlace && PlaceOnClipboard(c);
         if (Settings.ClipHistory && c.Kind != ClipKind.Image)
         {
             ClipHistory.Insert(0, c);
             while (ClipHistory.Count > 20) ClipHistory.RemoveAt(ClipHistory.Count - 1);
         }
         ClipChanged?.Invoke();
-        string paste = ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
+        string paste = placed ? "On your clipboard: press Ctrl+V to paste."
+            : ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
         if (IsGaming) return; // still pasteable with the shortcut, and shown on Home
         switch (c.Kind)
         {
             case ClipKind.Link:
-                Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
-                    ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
+                if (placed)
+                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOn your clipboard. Open it?", TimeSpan.FromSeconds(25),
+                        ("Open", () => OpenLink(c.Text!), true));
+                else
+                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
+                        ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
                 break;
             case ClipKind.Image:
-                Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(10),
+                if (placed) Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(5));
+                else Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(10),
                     ("Copy", () => CopyClip(c), false));
                 break;
             default:
-                Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
+                if (placed) Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(5));
+                else Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
                     ("Copy", () => CopyClip(c), false));
                 break;
         }
@@ -733,8 +771,104 @@ public sealed class AppController : INodeHost, IDisposable
         Task.Run(ClipboardBridge.PasteIntoForeground);
     }
 
-    public async Task SendClipboardAsync()
+    // ───────────── automatic copy and paste ─────────────
+
+    private ClipboardWatcher? _clipWatcher;
+    private System.Windows.Threading.DispatcherTimer? _clipDebounce;
+    private uint _handledSequence;
+    private bool _manualClip;
+    private uint _placedSequence;
+    private System.Windows.Threading.DispatcherTimer? _placedExpiry;
+
+    /// <summary>When something copied on this PC last reached the phone automatically.</summary>
+    public DateTimeOffset? LastAutoSent { get; private set; }
+
+    public void SetClipAutoSend(bool on) { Settings.ClipAutoSend = on; SaveSettings(); ClipChanged?.Invoke(); }
+    public void SetClipAutoPlace(bool on) { Settings.ClipAutoPlace = on; SaveSettings(); ClipChanged?.Invoke(); }
+
+    private void OnPcClipboardChanged()
     {
+        if (!Settings.ClipAutoSend) return;
+        // Apps often write several formats in a row: wait for the copy to settle, then read it once.
+        _clipDebounce ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(250),
+            System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _clipDebounce!.Stop(); _ = AutoSendClipboardAsync(); }, _ui);
+        _clipDebounce.Stop();
+        _clipDebounce.Start();
+    }
+
+    /// <summary>
+    /// Sends what was just copied to the phone. Skipped, silently: files, items the copying app marked private
+    /// (password managers), what ClickDrop itself put there, anything too large, and when sharing copies is off for the phone.
+    /// </summary>
+    public async Task<bool> AutoSendClipboardAsync()
+    {
+        if (!Settings.ClipAutoSend || _manualClip || Node.IsPaused) return false;
+        uint sequence = ClipboardBridge.Sequence;
+        if (sequence == _handledSequence || sequence == ClipboardBridge.LastWritten) return false;
+        _handledSequence = sequence;
+        if (Target() is not TrustedDevice target || !target.Clipboard) return false;
+        PcClip? clip = ClipboardBridge.Read();
+        if (clip is null || clip.Sensitive || clip.Files is { Count: > 0 }) return false;
+        if (clip.Png is { } png && png.Length > ClipRules.MaxImageBytes) return false;
+        if (clip.Text is string t && LatestClip is { } latest && latest.Text == t && !IsExpired(latest)) return false; // came from the phone
+        try
+        {
+            await Node.SendClipAsync(target.Pin, clip.Kind, clip.Text, clip.Png);
+            LastAutoSent = DateTimeOffset.UtcNow;
+            ClipChanged?.Invoke();
+            return true;
+        }
+        catch (Exception e) when (e is ClickDropException or ArgumentException)
+        {
+            Log.Info($"Copied item not sent automatically: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Puts an item from the phone on the PC clipboard, and takes it off again when it expires (if nothing newer was copied).</summary>
+    private bool PlaceOnClipboard(ClipItem c)
+    {
+        if (!ClipboardBridge.Write(c)) return false;
+        _placedSequence = ClipboardBridge.LastWritten;
+        _handledSequence = _placedSequence;
+        _placedExpiry?.Stop();
+        _placedExpiry = new System.Windows.Threading.DispatcherTimer(ClipLifetime, System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+        {
+            _placedExpiry?.Stop();
+            ClipboardBridge.ClearIf(_placedSequence);
+        }, _ui);
+        _placedExpiry.Start();
+        return true;
+    }
+
+    public async Task SendClipboardAsync(bool copySelection = false)
+    {
+        _manualClip = true;
+        try { await SendClipboardCoreAsync(copySelection); }
+        finally
+        {
+            _handledSequence = ClipboardBridge.Sequence;
+            _manualClip = false;
+        }
+    }
+
+    private async Task SendClipboardCoreAsync(bool copySelection)
+    {
+        if (copySelection)
+        {
+            // The shortcut sends what's selected now, not whatever was copied earlier.
+            if (ClipboardBridge.ForegroundCommandRunner() is not null)
+            {
+                // In a terminal Ctrl+C stops the running command, so let the terminal's own Ctrl+Shift+C copy instead.
+                uint before = ClipboardBridge.Sequence;
+                if (ShortcutFor(ShortcutAction.SendClipboard) is Shortcut own) _hotkeys?.PassThrough((int)ShortcutAction.SendClipboard, own);
+                await Task.Run(() => ClipboardBridge.WaitForChange(before, TimeSpan.FromMilliseconds(500)));
+            }
+            else
+            {
+                await Task.Run(() => ClipboardBridge.CopySelection(TimeSpan.FromMilliseconds(600)));
+            }
+        }
         TrustedDevice? target = Target();
         if (target is null)
         {
@@ -823,7 +957,7 @@ public sealed class AppController : INodeHost, IDisposable
         ShortcutAction.Send => SendFromExplorer,
         ShortcutAction.Pause => () => _ = TogglePauseAsync(),
         ShortcutAction.PasteFromPhone => PasteFromPhone,
-        ShortcutAction.SendClipboard => () => _ = SendClipboardAsync(),
+        ShortcutAction.SendClipboard => () => _ = SendClipboardAsync(copySelection: true),
         _ => OpenReceivedFolder,
     };
 
@@ -899,6 +1033,12 @@ public sealed class AppController : INodeHost, IDisposable
     /// <summary>Handles arguments from the command line or a second launch ("Send to", "--show").</summary>
     public void HandleArgs(IReadOnlyList<string> args)
     {
+        if (args.Contains("--quit"))
+        {
+            // A newer ClickDrop is taking over.
+            Quit();
+            return;
+        }
         var files = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
         if (files.Count > 0) SendFiles(files);
         else if (args.Contains("--pair")) ShowPairing();
