@@ -69,19 +69,12 @@ public sealed partial class ClickDropNode
         if (IsPaused) throw new ClickDropException("paused", Messages.Describe("paused"));
         byte[] payload;
         string? mime = null;
-        if (kind == ClipKind.Image)
-        {
-            payload = image ?? throw new ArgumentNullException(nameof(image));
-            mime = ClipRules.ImageMime(payload) ?? throw new ArgumentException("Only PNG and JPEG images can be shared.");
-            if (payload.Length > ClipRules.MaxImageBytes) throw new ClickDropException(Reasons.TooLarge, "This image is too large to share as a copy. Send it as a file.");
-        }
-        else
-        {
-            if (string.IsNullOrEmpty(text)) throw new ArgumentException("Nothing to share.");
-            if (kind == ClipKind.Link && !ClipRules.IsLink(text)) kind = ClipKind.Text;
-            payload = Encoding.UTF8.GetBytes(kind == ClipKind.Link ? text.Trim() : text);
-            if (payload.Length > ClipRules.MaxTextBytes) throw new ClickDropException(Reasons.TooLarge, "This text is too long to share as a copy. Send it as a file.");
-        }
+        // Copy and paste carries text and links only: pictures and files travel as files (checked, held when unusual).
+        if (kind == ClipKind.Image) throw new ClickDropException(Reasons.BlockedType, "Only text and links can be shared as a copy. Send pictures as files.");
+        if (string.IsNullOrEmpty(text)) throw new ArgumentException("Nothing to share.");
+        if (kind == ClipKind.Link && !ClipRules.IsLink(text)) kind = ClipKind.Text;
+        payload = Encoding.UTF8.GetBytes(kind == ClipKind.Link ? text.Trim() : text);
+        if (payload.Length > ClipRules.MaxTextBytes) throw new ClickDropException(Reasons.TooLarge, "This text is too long to share as a copy. Send it as a file.");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
@@ -133,7 +126,13 @@ public sealed partial class ClickDropNode
             "image" => ClipKind.Image,
             _ => throw new ProtocolException("Unknown clip kind"),
         };
-        long limit = kind == ClipKind.Image ? ClipRules.MaxImageBytes : ClipRules.MaxTextBytes;
+        if (kind == ClipKind.Image)
+        {
+            // Text and links only, whatever the other device sends.
+            await TrySend(f, Message.Fail(Reasons.BlockedType)).ConfigureAwait(false);
+            return;
+        }
+        long limit = ClipRules.MaxTextBytes;
         if (clip.Size is not long size || size <= 0 || size > limit)
         {
             await TrySend(f, Message.Fail(Reasons.TooLarge)).ConfigureAwait(false);

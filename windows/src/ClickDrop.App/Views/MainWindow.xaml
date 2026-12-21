@@ -470,34 +470,6 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,16,0">
-                                <TextBlock Text="Send what I copy to my phone" Style="{StaticResource RowTitle}" />
-                                <TextBlock Text="Each time you copy text, a link or an image here, it lands on your phone's clipboard. Files and items a password manager marks private are skipped."
-                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <CheckBox Grid.Column="1" x:Name="ClipAutoSendSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center"
-                                      AutomationProperties.Name="Send what I copy to my phone" Click="OnClipAutoSendToggled" />
-                        </Grid>
-                        <Border Style="{StaticResource Divider}" />
-                        <Grid Margin="0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,16,0">
-                                <TextBlock Text="Put my phone's items on this clipboard" Style="{StaticResource RowTitle}" />
-                                <TextBlock Text="Anything your phone sends is ready for a normal Ctrl + V, and is taken off again when it expires unless you copied something newer."
-                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <CheckBox Grid.Column="1" x:Name="ClipAutoPlaceSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center"
-                                      AutomationProperties.Name="Put my phone's items on this clipboard" Click="OnClipAutoPlaceToggled" />
-                        </Grid>
-                        <Border Style="{StaticResource Divider}" />
-                        <Grid Margin="0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,16,0">
                                 <TextBlock Text="Items from your phone can be pasted for" Style="{StaticResource RowTitle}" />
                                 <TextBlock Text="After that the paste shortcut says the item has expired, so an old item is never pasted by mistake."
                                            Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
@@ -522,7 +494,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource Caption}" Margin="4,10,0,0" TextWrapping="Wrap"
-                           Text="Copies travel only to your paired phone, encrypted, and only as text, links or PNG/JPEG images: never files or programs. Turn off the first switch and ClickDrop reads your clipboard only when you press the send shortcut." />
+                           Text="Your usual Ctrl + C and Ctrl + V never send anything. ClickDrop reads your clipboard only when you press its copy shortcut, sends text and links only, encrypted, to your paired phone, and skips items a password manager marks private." />
 
                 <TextBlock Text="Gaming" Style="{StaticResource SectionLabel}" />
                 <Border Style="{StaticResource Group}">

@@ -15,6 +15,7 @@ using ClickDrop.Core.Protocol;
 using ClickDrop.Core.Security;
 using ClickDrop.Core.Transfer;
 using ClickDrop.Core.Trust;
+using Microsoft.Win32;
 
 namespace ClickDrop.App.Services;
 
@@ -90,9 +91,12 @@ public sealed class AppController : INodeHost, IDisposable
             BrowseChanged?.Invoke();
         });
         Node.BrowseSource = Sharing.Source;
-        _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => _ = CheckReachableAsync(), _ui);
-        _gamingTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background, (_, _) => UpdateGaming(), _ui);
-        _gamingTimer.Start();
+        // Each reachability check wakes the phone's Wi-Fi and processor, so it runs often only while you're looking.
+        _presenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => MaybeCheckReachable(), _ui);
+        _gamingTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) => UpdateGaming(), _ui);
+        if (Settings.Gaming == GamingMode.Automatic) _gamingTimer.Start();
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         UpdateGaming();
         RefreshDevices();
     }
@@ -183,6 +187,8 @@ public sealed class AppController : INodeHost, IDisposable
         Settings.Gaming = mode;
         Settings.GamingSpeedMB = speedMB;
         Settings.Save();
+        // Watching for full-screen games costs a little; only do it in Automatic mode.
+        if (mode == GamingMode.Automatic) _gamingTimer.Start(); else _gamingTimer.Stop();
         UpdateGaming();
     }
 
@@ -258,7 +264,6 @@ public sealed class AppController : INodeHost, IDisposable
 
         _hotkeys = new HotkeyManager();
         RegisterShortcuts();
-        _clipWatcher = new ClipboardWatcher(OnPcClipboardChanged);
         RefreshIntegration();
 
         _tray = new TrayIcon(this);
@@ -270,9 +275,11 @@ public sealed class AppController : INodeHost, IDisposable
     public void Dispose()
     {
         _presenceTimer.Stop();
+        _gamingTimer.Stop();
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         Sharing.Dispose();
         _hotkeys?.Dispose();
-        _clipWatcher?.Dispose();
         _tray?.Dispose();
         try { Node.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
     }
@@ -338,8 +345,46 @@ public sealed class AppController : INodeHost, IDisposable
         }
     }
 
+    private bool _sessionLocked;
+    private bool _suspended;
+    private DateTimeOffset _lastPresenceCheck = DateTimeOffset.MinValue;
+
+    /// <summary>How often the phone is checked: every 30 s with ClickDrop's window open, else every 10 min (15 on battery), never while locked or asleep.</summary>
+    public TimeSpan PresenceInterval =>
+        _main is not null ? TimeSpan.FromSeconds(30)
+        : System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline
+            ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(10);
+
+    private void MaybeCheckReachable()
+    {
+        if (_sessionLocked || _suspended) return;
+        if (DateTimeOffset.UtcNow - _lastPresenceCheck < PresenceInterval - TimeSpan.FromSeconds(1)) return;
+        _ = CheckReachableAsync();
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e) => _ui.BeginInvoke(() =>
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect) _sessionLocked = true;
+        else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+        {
+            _sessionLocked = false;
+            _ = CheckReachableAsync();
+        }
+    });
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) => _ui.BeginInvoke(() =>
+    {
+        if (e.Mode == PowerModes.Suspend) _suspended = true;
+        else if (e.Mode == PowerModes.Resume)
+        {
+            _suspended = false;
+            _ = CheckReachableAsync();
+        }
+    });
+
     public async Task CheckReachableAsync()
     {
+        _lastPresenceCheck = DateTimeOffset.UtcNow;
         TrustedDevice? target = Target();
         if (target is null || Node.IsPaused || Interlocked.Exchange(ref _pinging, 1) == 1) return;
         try
@@ -613,6 +658,7 @@ public sealed class AppController : INodeHost, IDisposable
             _main = new MainWindow(this);
             _main.Closed += (_, _) => _main = null;
             _main.Show();
+            if (DateTimeOffset.UtcNow - _lastPresenceCheck > TimeSpan.FromSeconds(30)) _ = CheckReachableAsync();
         }
         if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
         _main.Activate();
@@ -690,34 +736,22 @@ public sealed class AppController : INodeHost, IDisposable
     public void OnClip(ClipItem c)
     {
         LatestClip = c;
-        bool placed = Settings.ClipAutoPlace && PlaceOnClipboard(c);
         if (Settings.ClipHistory && c.Kind != ClipKind.Image)
         {
             ClipHistory.Insert(0, c);
             while (ClipHistory.Count > 20) ClipHistory.RemoveAt(ClipHistory.Count - 1);
         }
         ClipChanged?.Invoke();
-        string paste = placed ? "On your clipboard: press Ctrl+V to paste."
-            : ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
+        string paste = ShortcutFor(ShortcutAction.PasteFromPhone) is Shortcut s ? $"Press {s} to paste it." : "Press Copy, then paste as usual.";
         if (IsGaming) return; // still pasteable with the shortcut, and shown on Home
         switch (c.Kind)
         {
             case ClipKind.Link:
-                if (placed)
-                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOn your clipboard. Open it?", TimeSpan.FromSeconds(25),
-                        ("Open", () => OpenLink(c.Text!), true));
-                else
-                    Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
-                        ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
-                break;
-            case ClipKind.Image:
-                if (placed) Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(5));
-                else Capsule().ShowActions(Mood.Hero, $"Image from {c.FromName}", $"{Format.Bytes(c.Image!.Length)} · {paste}", TimeSpan.FromSeconds(10),
-                    ("Copy", () => CopyClip(c), false));
+                Capsule().ShowActions(Mood.Hero, $"Link from {c.FromName}", ClipText.DescribeLink(c.Text!) + "\nOpen it?", TimeSpan.FromSeconds(25),
+                    ("Copy", () => CopyClip(c), false), ("Open", () => OpenLink(c.Text!), true));
                 break;
             default:
-                if (placed) Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(5));
-                else Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
+                Capsule().ShowActions(Mood.Hero, $"Text from {c.FromName}", ClipText.Preview(c.Text!) + "\n" + paste, TimeSpan.FromSeconds(10),
                     ("Copy", () => CopyClip(c), false));
                 break;
         }
@@ -763,93 +797,24 @@ public sealed class AppController : INodeHost, IDisposable
 
     private void Paste(ClipItem c)
     {
+        // Your own clipboard stays yours: put your text back after pasting, so a plain Ctrl+V still pastes what you copied.
+        string? yours = ClipboardBridge.ReadPlainText();
         if (!ClipboardBridge.Write(c))
         {
             Capsule().ShowMessage("Couldn't paste", "Another app is using the clipboard. Try again.", isError: true);
             return;
         }
-        Task.Run(ClipboardBridge.PasteIntoForeground);
-    }
-
-    // ───────────── automatic copy and paste ─────────────
-
-    private ClipboardWatcher? _clipWatcher;
-    private System.Windows.Threading.DispatcherTimer? _clipDebounce;
-    private uint _handledSequence;
-    private bool _manualClip;
-    private uint _placedSequence;
-    private System.Windows.Threading.DispatcherTimer? _placedExpiry;
-
-    /// <summary>When something copied on this PC last reached the phone automatically.</summary>
-    public DateTimeOffset? LastAutoSent { get; private set; }
-
-    public void SetClipAutoSend(bool on) { Settings.ClipAutoSend = on; SaveSettings(); ClipChanged?.Invoke(); }
-    public void SetClipAutoPlace(bool on) { Settings.ClipAutoPlace = on; SaveSettings(); ClipChanged?.Invoke(); }
-
-    private void OnPcClipboardChanged()
-    {
-        if (!Settings.ClipAutoSend) return;
-        // Apps often write several formats in a row: wait for the copy to settle, then read it once.
-        _clipDebounce ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(250),
-            System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _clipDebounce!.Stop(); _ = AutoSendClipboardAsync(); }, _ui);
-        _clipDebounce.Stop();
-        _clipDebounce.Start();
-    }
-
-    /// <summary>
-    /// Sends what was just copied to the phone. Skipped, silently: files, items the copying app marked private
-    /// (password managers), what ClickDrop itself put there, anything too large, and when sharing copies is off for the phone.
-    /// </summary>
-    public async Task<bool> AutoSendClipboardAsync()
-    {
-        if (!Settings.ClipAutoSend || _manualClip || Node.IsPaused) return false;
-        uint sequence = ClipboardBridge.Sequence;
-        if (sequence == _handledSequence || sequence == ClipboardBridge.LastWritten) return false;
-        _handledSequence = sequence;
-        if (Target() is not TrustedDevice target || !target.Clipboard) return false;
-        PcClip? clip = ClipboardBridge.Read();
-        if (clip is null || clip.Sensitive || clip.Files is { Count: > 0 }) return false;
-        if (clip.Png is { } png && png.Length > ClipRules.MaxImageBytes) return false;
-        if (clip.Text is string t && LatestClip is { } latest && latest.Text == t && !IsExpired(latest)) return false; // came from the phone
-        try
+        uint ours = ClipboardBridge.LastWritten;
+        Task.Run(ClipboardBridge.PasteIntoForeground).ContinueWith(_ => _ui.BeginInvoke(async () =>
         {
-            await Node.SendClipAsync(target.Pin, clip.Kind, clip.Text, clip.Png);
-            LastAutoSent = DateTimeOffset.UtcNow;
-            ClipChanged?.Invoke();
-            return true;
-        }
-        catch (Exception e) when (e is ClickDropException or ArgumentException)
-        {
-            Log.Info($"Copied item not sent automatically: {e.Message}");
-            return false;
-        }
-    }
-
-    /// <summary>Puts an item from the phone on the PC clipboard, and takes it off again when it expires (if nothing newer was copied).</summary>
-    private bool PlaceOnClipboard(ClipItem c)
-    {
-        if (!ClipboardBridge.Write(c)) return false;
-        _placedSequence = ClipboardBridge.LastWritten;
-        _handledSequence = _placedSequence;
-        _placedExpiry?.Stop();
-        _placedExpiry = new System.Windows.Threading.DispatcherTimer(ClipLifetime, System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
-        {
-            _placedExpiry?.Stop();
-            ClipboardBridge.ClearIf(_placedSequence);
-        }, _ui);
-        _placedExpiry.Start();
-        return true;
+            await Task.Delay(700); // let the app read the clipboard first
+            if (yours is not null && ClipboardBridge.Sequence == ours) ClipboardBridge.WriteText(yours);
+        }));
     }
 
     public async Task SendClipboardAsync(bool copySelection = false)
     {
-        _manualClip = true;
-        try { await SendClipboardCoreAsync(copySelection); }
-        finally
-        {
-            _handledSequence = ClipboardBridge.Sequence;
-            _manualClip = false;
-        }
+        await SendClipboardCoreAsync(copySelection);
     }
 
     private async Task SendClipboardCoreAsync(bool copySelection)
@@ -884,7 +849,7 @@ public sealed class AppController : INodeHost, IDisposable
         PcClip? clip = ClipboardBridge.Read();
         if (clip is null)
         {
-            Capsule().ShowMessage("Nothing copied", "Copy text, a link or an image first, then press the shortcut again.", isError: true);
+            Capsule().ShowMessage("Nothing to send", "Select some text or a link, then press the shortcut again.", isError: true);
             return;
         }
         if (clip.Sensitive)
@@ -893,16 +858,18 @@ public sealed class AppController : INodeHost, IDisposable
                 "The app you copied from marked this as private (usually a password manager), so ClickDrop didn't send it.", isError: true);
             return;
         }
-        if (clip.Files is { Count: > 0 } files)
+        if (clip.Text is not string t)
         {
-            SendFiles(files);
+            // Copy and paste is text only. Files and pictures go as files, which are checked and can be held for review.
+            string how = ShortcutFor(ShortcutAction.Send) is Shortcut s ? $"select them in File Explorer and press {s}" : "use Send files";
+            Capsule().ShowMessage("Text and links only", $"ClickDrop's copy and paste carries text and links. To send files or pictures, {how}.", isError: true);
             return;
         }
-        Capsule().ShowActions(Mood.Fly, $"Sending to {target.Name}…", clip.Text is string t ? ClipText.Preview(t) : "Image", null);
+        Capsule().ShowActions(Mood.Fly, $"Sending to {target.Name}…", ClipText.Preview(t), null);
         try
         {
-            await Node.SendClipAsync(target.Pin, clip.Kind, clip.Text, clip.Png);
-            Capsule().ShowMessage($"Sent to {target.Name}", "On your phone, tap Copy in the ClickDrop notification.", isError: false);
+            await Node.SendClipAsync(target.Pin, clip.Kind, t, null);
+            Capsule().ShowMessage($"Sent to {target.Name}", "It's on your phone's clipboard, ready to paste.", isError: false);
         }
         catch (ClickDropException e)
         {

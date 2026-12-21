@@ -17,8 +17,8 @@ namespace ClickDrop.App.Services;
 public sealed record PcClip(ClipKind Kind, string? Text, byte[]? Png, IReadOnlyList<string>? Files, bool Sensitive);
 
 /// <summary>
-/// The Windows clipboard and pasting into the app in front. With "Send what I copy" on, ClickDrop reads
-/// the clipboard each time you copy (see <see cref="ClipboardWatcher"/>); otherwise only when you press the send shortcut.
+/// The Windows clipboard and pasting into the app in front. ClickDrop never watches the clipboard: it reads it
+/// only when you press its copy shortcut, and writes it only to paste (then puts your own text back) or when you press Copy.
 /// </summary>
 public static class ClipboardBridge
 {
@@ -28,11 +28,12 @@ public static class ClipboardBridge
     /// <summary>The counter right after ClickDrop last wrote the clipboard, so that write isn't sent straight back.</summary>
     public static uint LastWritten { get; private set; }
 
-    /// <summary>Empties the clipboard only if it still holds what ClickDrop put there (nothing copied since).</summary>
-    public static void ClearIf(uint sequence)
+    /// <summary>The clipboard's text when it holds only ordinary text (not files, images or a private item); otherwise null.</summary>
+    public static string? ReadPlainText() => Read() is { Kind: not ClipKind.Image, Files: null, Sensitive: false, Text: string t } ? t : null;
+
+    public static void WriteText(string text)
     {
-        if (sequence == 0 || Sequence != sequence) return;
-        Retry(() => { Clipboard.Clear(); return true; });
+        Retry(() => { Clipboard.SetText(text, TextDataFormat.UnicodeText); LastWritten = Sequence; return true; });
     }
 
     /// <summary>Presses Ctrl+C in the app in front (once the shortcut's keys are let go) and waits for the copy to land.</summary>
@@ -219,35 +220,4 @@ public static class ClipboardBridge
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
-}
-
-/// <summary>Tells ClickDrop each time anything is copied on this PC (AddClipboardFormatListener). It reads nothing itself.</summary>
-public sealed class ClipboardWatcher : IDisposable
-{
-    private const int WmClipboardUpdate = 0x031D;
-    private readonly System.Windows.Interop.HwndSource _source;
-
-    public ClipboardWatcher(Action changed)
-    {
-        var parameters = new System.Windows.Interop.HwndSourceParameters("ClickDropClipboard") { ParentWindow = new IntPtr(-3), Width = 0, Height = 0, WindowStyle = 0 };
-        _source = new System.Windows.Interop.HwndSource(parameters);
-        _source.AddHook((IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled) =>
-        {
-            if (msg == WmClipboardUpdate)
-            {
-                try { changed(); } catch (Exception e) { Log.Error("Clipboard change handler failed", e); }
-            }
-            return IntPtr.Zero;
-        });
-        if (!AddClipboardFormatListener(_source.Handle)) Log.Error("Couldn't watch the clipboard");
-    }
-
-    public void Dispose()
-    {
-        RemoveClipboardFormatListener(_source.Handle);
-        _source.Dispose();
-    }
-
-    [DllImport("user32.dll", SetLastError = true)] private static extern bool AddClipboardFormatListener(IntPtr hwnd);
-    [DllImport("user32.dll", SetLastError = true)] private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
 }

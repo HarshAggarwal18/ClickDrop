@@ -200,8 +200,8 @@ private fun ClipCard(engine: Engine, paused: Boolean) {
                     Spacer(Modifier.height(3.dp))
                     Secondary(
                         if (paused) "Resume ClickDrop to share copied items."
-                        else "Copy anything on the PC and it's on this phone's clipboard too. From this phone: select text → Send to PC, " +
-                            "or copy, then tap Send copied in the notification. Paste on the PC with Ctrl+V.",
+                        else "On the PC, select text and press Ctrl+Shift+C: it lands on this phone's clipboard. From this phone: select text → Send to PC, " +
+                            "or copy, then tap Send copied in the notification. Paste on the PC with Ctrl+Shift+V.",
                         size = 13,
                     )
                 }

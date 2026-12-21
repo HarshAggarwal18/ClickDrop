@@ -645,16 +645,12 @@ class ClickDropNode(
         var k = kind
         val payload: ByteArray
         var mime: String? = null
-        if (k == ClipKind.IMAGE) {
-            payload = requireNotNull(image)
-            mime = ClipRules.imageMime(payload) ?: throw IllegalArgumentException("Only PNG and JPEG images can be shared.")
-            if (payload.size > ClipRules.MAX_IMAGE_BYTES) throw ClickDropException(Reasons.TOO_LARGE, "This image is too large to share as a copy. Send it as a file.")
-        } else {
-            require(!text.isNullOrEmpty()) { "Nothing to share." }
-            if (k == ClipKind.LINK && !ClipRules.isLink(text)) k = ClipKind.TEXT
-            payload = (if (k == ClipKind.LINK) text.trim() else text).toByteArray(Charsets.UTF_8)
-            if (payload.size > ClipRules.MAX_TEXT_BYTES) throw ClickDropException(Reasons.TOO_LARGE, "This text is too long to share as a copy. Send it as a file.")
-        }
+        // Copy and paste carries text and links only: pictures and files travel as files (checked, held when unusual).
+        if (k == ClipKind.IMAGE) throw ClickDropException(Reasons.BLOCKED_TYPE, "Only text and links can be shared as a copy. Send pictures as files.")
+        require(!text.isNullOrEmpty()) { "Nothing to share." }
+        if (k == ClipKind.LINK && !ClipRules.isLink(text)) k = ClipKind.TEXT
+        payload = (if (k == ClipKind.LINK) text.trim() else text).toByteArray(Charsets.UTF_8)
+        if (payload.size > ClipRules.MAX_TEXT_BYTES) throw ClickDropException(Reasons.TOO_LARGE, "This text is too long to share as a copy. Send it as a file.")
         val ch = connectToPeer(peer) ?: throw ClickDropException("unreachable", Reasons.describe("unreachable"))
         ch.use {
             try {
@@ -688,7 +684,9 @@ class ClickDropNode(
         val f = ch.frames
         val clip = f.expect(MessageType.CLIP)
         var kind = ClipKind.fromWire(clip.kind) ?: throw ProtocolException("Unknown clip kind")
-        val limit = if (kind == ClipKind.IMAGE) ClipRules.MAX_IMAGE_BYTES else ClipRules.MAX_TEXT_BYTES
+        // Text and links only, whatever the other device sends.
+        if (kind == ClipKind.IMAGE) { trySend(f, Message.fail(Reasons.BLOCKED_TYPE)); return }
+        val limit = ClipRules.MAX_TEXT_BYTES
         val size = clip.size
         if (size == null || size <= 0 || size > limit) { trySend(f, Message.fail(Reasons.TOO_LARGE)); return }
         val data = ByteArray(size.toInt())

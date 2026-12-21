@@ -25,7 +25,7 @@ class ClipTest {
     }
 
     @Test
-    fun textLinksAndImagesTravelBothWays() {
+    fun textAndLinksTravelBothWaysButImagesAreRefused() {
         val (pc, phone) = paired()
         val atPc = LinkedBlockingQueue<ClipItem>()
         val atPhone = LinkedBlockingQueue<ClipItem>()
@@ -42,10 +42,9 @@ class ClipTest {
         assertEquals("copied on the PC\nline 2", atPhone.poll(5, TimeUnit.SECONDS)!!.text)
 
         val jpeg = TestSupport.randomFile(root, "s.jpg", 150_000, TestSupport.JPEG).readBytes()
-        phone.node.sendClip(pc.identity.pin, ClipKind.IMAGE, null, jpeg)
-        val image = atPc.poll(5, TimeUnit.SECONDS)!!
-        assertEquals("image/jpeg", image.mime)
-        assertTrue(jpeg.contentEquals(image.image!!))
+        val refused = runCatching { phone.node.sendClip(pc.identity.pin, ClipKind.IMAGE, null, jpeg) }.exceptionOrNull()
+        assertEquals(Reasons.BLOCKED_TYPE, (refused as ClickDropException).code)
+        assertEquals(null, atPc.poll(500, TimeUnit.MILLISECONDS))
         pc.node.shutdown(); phone.node.shutdown()
     }
 

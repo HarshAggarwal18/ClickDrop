@@ -298,30 +298,10 @@ public static class SelfTest
         using var png = new MemoryStream();
         encoder.Save(png);
         var image = new ClipItem(ClipKind.Image, null, png.ToArray(), "image/png", "pin", "Galaxy S24", DateTimeOffset.UtcNow);
-        PcClip? back = ClipboardBridge.Write(image) ? ClipboardBridge.Read() : null;
-        Check(back?.Kind == ClipKind.Image && ClipRules.ImageMime(back.Png!) == "image/png", "a shared image lands on the clipboard and can be sent back");
+        Check(ClipboardBridge.Write(image) && ClipboardBridge.ReadPlainText() is null, "a copied picture isn't treated as text (copy and paste is text only)");
 
         Check(ClipText.DescribeLink("https://www.\u0430pple.com/login").Contains("xn--"), "a look-alike web address shows its real (xn--) form");
         Check(ClipText.DescribeLink("http://example.com/").StartsWith("Not secure"), "an http link is labelled not secure");
-
-        // Automatic copy: Windows reports each copy, ClickDrop's own writes are recognised, expiry only clears its own item.
-        int changes = 0;
-        using (var watcher = new ClipboardWatcher(() => changes++))
-        {
-            Clipboard.SetText("copied on the PC");
-            Pump(TimeSpan.FromMilliseconds(400));
-            Check(changes > 0, "a copy on this PC is noticed straight away (for sending it automatically)");
-        }
-        Check(ClipboardBridge.Write(text) && ClipboardBridge.LastWritten == ClipboardBridge.Sequence,
-            "what ClickDrop puts on the clipboard is recognised, so it isn't sent straight back");
-        uint placed = ClipboardBridge.LastWritten;
-        ClipboardBridge.ClearIf(placed);
-        Check(ClipboardBridge.Read() is null, "an expired item from the phone is taken off the clipboard");
-        ClipboardBridge.Write(text);
-        placed = ClipboardBridge.LastWritten;
-        Clipboard.SetText("something newer");
-        ClipboardBridge.ClearIf(placed);
-        Check(ClipboardBridge.Read()?.Text == "something newer", "expiry never removes something you copied afterwards");
 
         // The send shortcut copies what's selected now (not an older copy).
         Clipboard.SetText("click");
@@ -335,6 +315,22 @@ public static class SelfTest
         var copy = System.Threading.Tasks.Task.Run(() => ClipboardBridge.CopySelection(TimeSpan.FromSeconds(2)));
         while (!copy.IsCompleted) Pump(TimeSpan.FromMilliseconds(50));
         Check(copy.Result && ClipboardBridge.Read()?.Text == "the newer selection", "the send shortcut takes the current selection, not the earlier copy");
+
+        // Ctrl+Shift+V pastes the phone's text into the app in front, then gives your own clipboard back.
+        Clipboard.SetText("my own PC copy");
+        box.Clear();
+        box.Focus();
+        var paster = new AppController(Application.Current.Dispatcher);
+        paster.OnClip(new ClipItem(ClipKind.Text, "text from the phone", null, null, "pin", "Galaxy S24", DateTimeOffset.UtcNow));
+        paster.Capsule().Hide();
+        window.Activate();
+        box.Focus();
+        Pump(TimeSpan.FromMilliseconds(200));
+        paster.PasteFromPhone();
+        Pump(TimeSpan.FromMilliseconds(1800));
+        Check(box.Text == "text from the phone", $"Ctrl+Shift+V pastes the phone's text (got \"{box.Text}\")");
+        Check(ClipboardBridge.Read()?.Text == "my own PC copy", "after pasting, a normal Ctrl+V still pastes your own copy");
+        paster.Dispose();
         window.Close();
 
         var app = new AppController(Application.Current.Dispatcher);

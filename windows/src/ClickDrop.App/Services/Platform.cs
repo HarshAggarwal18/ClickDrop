@@ -63,10 +63,6 @@ public sealed class Settings
     [JsonPropertyName("clipMinutes")] public int ClipMinutes { get; set; } = 2;
     /// <summary>Keep earlier copied items (text and links) while ClickDrop runs. Off by default; never saved to disk.</summary>
     [JsonPropertyName("clipHistory")] public bool ClipHistory { get; set; }
-    /// <summary>Send everything copied on this PC to the phone straight away (skipping items marked private).</summary>
-    [JsonPropertyName("clipAutoSend")] public bool ClipAutoSend { get; set; } = true;
-    /// <summary>Put items from the phone on this PC's clipboard as they arrive, so plain Ctrl+V pastes them.</summary>
-    [JsonPropertyName("clipAutoPlace")] public bool ClipAutoPlace { get; set; } = true;
     /// <summary>Keep a list of finished transfers (names, sizes, results) on this PC.</summary>
     [JsonPropertyName("keepHistory")] public bool KeepHistory { get; set; } = true;
     /// <summary>Quiet pop-ups and cap transfer speed: never, automatically in full-screen games, or always.</summary>

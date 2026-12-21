@@ -42,7 +42,7 @@ public sealed class ClipTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TextLinksAndImagesTravelBothWays()
+    public async Task TextAndLinksTravelBothWaysButImagesAreRefused()
     {
         await _phone.Node.SendClipAsync(_pc.Node.Identity.Pin, ClipKind.Text, "héllo\nsecond line", null);
         await _phone.Node.SendClipAsync(_pc.Node.Identity.Pin, ClipKind.Text, " https://example.com/a?b=1 ", null);
@@ -60,10 +60,12 @@ public sealed class ClipTests : IAsyncLifetime
         byte[] png = new byte[300_000];
         new Random(4).NextBytes(png);
         new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(png, 0);
-        await _pc.Node.SendClipAsync(_phone.Node.Identity.Pin, ClipKind.Image, null, png);
-        Assert.True(_atPhone.TryDequeue(out ClipItem? image));
-        Assert.Equal("image/png", image!.Mime);
-        Assert.True(png.SequenceEqual(image.Image!));
+        var refused = await Assert.ThrowsAsync<ClickDropException>(() => _pc.Node.SendClipAsync(_phone.Node.Identity.Pin, ClipKind.Image, null, png));
+        Assert.Equal(Reasons.BlockedType, refused.Code);
+        Assert.False(_atPhone.TryDequeue(out _));
+        await _pc.Node.SendClipAsync(_phone.Node.Identity.Pin, ClipKind.Text, "copied on the PC", null);
+        Assert.True(_atPhone.TryDequeue(out ClipItem? fromPc));
+        Assert.Equal("copied on the PC", fromPc!.Text);
     }
 
     [Fact]
@@ -84,7 +86,7 @@ public sealed class ClipTests : IAsyncLifetime
         byte[] exe = new byte[1000];
         exe[0] = (byte)'M';
         exe[1] = (byte)'Z';
-        await Assert.ThrowsAsync<ArgumentException>(() => _pc.Node.SendClipAsync(_phone.Node.Identity.Pin, ClipKind.Image, null, exe));
+        await Assert.ThrowsAsync<ClickDropException>(() => _pc.Node.SendClipAsync(_phone.Node.Identity.Pin, ClipKind.Image, null, exe));
     }
 
     [Fact]

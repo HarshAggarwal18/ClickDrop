@@ -49,7 +49,7 @@ object Notifications {
                 setShowBadge(false)
             },
             NotificationChannel(CH_CLIPS, "Copied on your PC", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Text, links and images copied on your PC."
+                description = "Text and links sent from your PC with Ctrl+Shift+C."
             },
         ))
     }

@@ -100,7 +100,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                     d.autoReceive) { engine.setAutoReceive(d.pin, it) }
                 Spacer(Modifier.height(8.dp))
                 SwitchRow("Share copied items",
-                    "Text, links and images copied on the PC, and what you send with Send copied. This phone's clipboard is never read in the background.",
+                    "Text and links only, sent on purpose with Ctrl+Shift+C or Send copied. This phone's clipboard is never read in the background.",
                     d.clipboard) { engine.setClipboardAllowed(d.pin, it) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("ID " + Format.shortId(d.pin), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
@@ -126,7 +126,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
 
         SectionLabel("Copy and paste")
         Card {
-            SwitchRow("Copy what my PC sends", "Anything your PC copies lands on this phone's clipboard, ready to paste. Off: tap Copy in the notification.", autoCopy) {
+            SwitchRow("Copy what my PC sends", "Text you send from the PC with Ctrl+Shift+C lands on this phone's clipboard, ready to paste. Off: tap Copy in the notification.", autoCopy) {
                 autoCopy = it; engine.autoCopy = it
             }
             Hairline()

@@ -63,14 +63,14 @@ Click a section to open it.
 
 | | Phone → PC | PC → phone |
 |---|---|---|
-| **Copy** | Select text → **Send to PC** in the text menu, or copy it and tap **Send copied** in the ClickDrop notification (or the Quick Settings tile) | Just copy (Ctrl + C). It's on the phone's clipboard a moment later |
-| **Paste** | **Ctrl + V** as usual, or **Ctrl + Shift + V** in any app | Paste as usual |
+| **Send** | Select text → **Send to PC** in the text menu, or copy it and tap **Send copied** in the ClickDrop notification (or the Quick Settings tile) | Select text and press **Ctrl + Shift + C** |
+| **Paste** | Press **Ctrl + Shift + V** in any app | It's already on the phone's clipboard: paste as usual |
 
-- **Automatic on the PC:** whatever you copy reaches the phone by itself, and whatever the phone sends lands on the PC clipboard. Both can be switched off in Settings → Clipboard.
-- **One tap on the phone:** Android lets only your keyboard read the clipboard in the background, so sending from the phone takes one tap (Send to PC, Send copied or the tile). Your keyboard stays the same.
-- **Ctrl + Shift + C** copies what's selected right now and sends it, even if you didn't press Ctrl + C first.
+- **Only when you ask:** your normal Ctrl + C and Ctrl + V never send anything. ClickDrop reads the clipboard only when you press Ctrl + Shift + C or tap Send.
+- **Text and links only:** no files, no pictures. Send those as files (Ctrl + Shift + S, or Share → ClickDrop).
+- **Your clipboard stays yours:** after Ctrl + Shift + V pastes the phone's text, your own copied text is put back, so a normal Ctrl + V still pastes it.
 - **Links pop up** on the other device with **Open**. Plain `http://` links say *Not secure*, and look-alike web addresses are shown in their real form.
-- **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Shift + V tells you instead of pasting something stale, and an expired phone item is taken off the PC clipboard unless you copied something newer.
+- **Never an old paste:** items expire after 2 minutes (1–10 in Settings). After that, Ctrl + Shift + V tells you instead of pasting something stale.
 - **Private stays private:** passwords and one-time codes that their app marks as sensitive are never sent. History is off unless you turn it on, and it is never saved to disk.
 - Pasting several lines into a terminal asks first.
 - Your usual Ctrl + C and Ctrl + V don't change.
@@ -111,6 +111,8 @@ Look through the other device's shared folders and copy what you need.
 - **Gaming mode:** pop-ups stay quiet in full-screen games and transfers are capped (10 MB/s by default). Settings → *Gaming mode*: Off, In full-screen games, or Always on.
 - **Clear errors:** every failure says what to do next, such as “The connection dropped. When both devices are back on the same Wi-Fi, choose Try again.”
 - **Start with Windows** and **Send to menu** are opt-in in Settings.
+- **Easy on the battery:** nothing runs on a timer while idle. The phone only wakes when the PC actually connects, and holds Wi-Fi awake only during a transfer. The PC checks whether the phone is reachable every 30 s only while ClickDrop's window is open, otherwise every 10 minutes (15 on battery), and never while the PC is locked or asleep.
+- **Updates:** run a newer `ClickDrop.exe` and it replaces the installed one in place (settings and pairing kept). On the phone, open the new APK and tap **Update**, once the permanent signing key is set up (see [Releases](#for-developers)).
 </details>
 
 <details>
@@ -122,7 +124,7 @@ Look through the other device's shared folders and copy what you need.
 |---|---|
 | **Ctrl + Shift + S** | Send the files selected in File Explorer (in other apps it stays their own shortcut, such as Save As) |
 | **Ctrl + Shift + V** | Paste the latest item shared from the phone |
-| **Ctrl + Shift + C** | Copy what's selected and send it to the phone |
+| **Ctrl + Shift + C** | Send the selected text or link to the phone |
 | **Ctrl + Shift + X** | Pause or resume every connection (emergency stop) |
 | **Ctrl + Shift + R** | Open the received-files folder |
 
@@ -208,6 +210,8 @@ Every release is built and tested by GitHub Actions from the published code, and
 - The overview picture is drawn by `python3 docs/assets/overview.py`.
 
 **Releasing:** set the same version in `windows/Directory.Build.props` (`<Version>`) and `android/app/build.gradle.kts` (`versionName`, and raise `versionCode`), and write `docs/releases/vX.Y.Z.md`. When that reaches `main` and every test passes, GitHub Actions publishes release `vX.Y.Z` with the exe, the APK and checksums. 0.x versions are marked as pre-releases.
+
+**Phone updates without reinstalling (one-time setup):** Android installs an update over ClickDrop only when both are signed with the same key. On a Windows PC, double-click `tools/Set up phone updates.cmd`. It makes the key on that PC (a backup goes to *Documents\ClickDrop signing key*), then opens GitHub twice so you can paste it into two encrypted repository secrets, `CLICKDROP_KEYSTORE_BASE64` and `CLICKDROP_KEYSTORE_PASSWORD`. Every later release is signed with it. Never commit the key or its password.
 
 **Layout:** `windows/` (.NET core, WPF app, CLI, tests), `android/` (Kotlin core and Compose app), `docs/`. The two cores talk the same protocol, and a test pairs and transfers between them on every build.
 </details>

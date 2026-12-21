@@ -496,7 +496,8 @@ class Engine(private val context: Context) : NodeHost {
             clip is PhoneClip.Sensitive -> return done(false, "That was copied from a private field, so ClickDrop didn't send it.")
             clip is PhoneClip.Empty -> return done(false, "Nothing is copied on this phone.")
             clip is PhoneClip.TooLarge -> return done(false, "That's too large to share as a copy. Send it as a file instead.")
-            clip is PhoneClip.Unsupported -> return done(false, "ClickDrop can share copied text, links and photos.")
+            clip is PhoneClip.Unsupported || clip is PhoneClip.Image ->
+                return done(false, "Copy and paste carries text and links only. Send photos with Share → ClickDrop.")
             !peer.clipboard -> return done(false, "Sharing copied items with ${peer.name} is off in Settings.")
         }
         background.execute {
@@ -508,11 +509,10 @@ class Engine(private val context: Context) : NodeHost {
                         node.sendClip(peer!!.pin, kind, clip.text, null)
                         if (kind == ClipKind.LINK) "Link" else "Text"
                     }
-                    is PhoneClip.Image -> { node.sendClip(peer!!.pin, ClipKind.IMAGE, null, clip.bytes); "Image" }
                     else -> return@execute
                 }
                 _reach.value = Reach.REACHABLE
-                done(true, "$what sent to ${peer.name}. Paste on the PC with Ctrl+V.")
+                done(true, "$what sent to ${peer.name}. Paste on the PC with Ctrl+Shift+V.")
             } catch (e: ClickDropException) {
                 if (e.code == "unreachable") _reach.value = Reach.UNREACHABLE
                 done(false, e.message ?: Reasons.describe(e.code))

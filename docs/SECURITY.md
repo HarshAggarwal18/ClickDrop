@@ -33,21 +33,15 @@ Browsing lets one paired device list folders and copy files from the other. It i
 
 ## Copy and paste
 
-From 1.1, what you copy on the PC goes to the phone by itself, and what the phone sends lands on the PC clipboard. The barrier around it:
-
-- **Encrypted, paired devices only.** Copies travel over the same mutually authenticated TLS connection as files; any other device is refused. Each paired device has its own "Share copied items" switch.
-- **Data, never programs.** Only plain text (UTF-8, at most 1 MB) and PNG or JPEG images (checked by their first bytes, at most 25 MB) are accepted. Files on the PC clipboard are never sent automatically. Nothing received is opened or run; links only open when you tap Open.
-- **Private stays private.** Items that the copying app marks private (password managers, one-time codes) are skipped on both devices. The phone's clipboard is only read when you tap Send to PC, Send copied or the tile, never in the background.
-- **Fast bursts are refused.** A device sending copies faster than a person could is blocked for a while.
-- **Short lived.** Items expire after 2 minutes by default. On the PC, an expired phone item is taken off the clipboard unless you copied something newer. History is off by default and never written to disk.
-- **Visible.** Each item from the other device shows a pop-up (PC) or a notification (phone). Pasting several lines into a terminal with Ctrl + Shift + V asks first.
-
-Both automatic directions can be turned off (PC: Settings → Clipboard; phone: Settings → Copy and paste). Then nothing moves unless you press the shortcut or tap Send.
+- **Only on purpose.** Nothing is read from either clipboard until you press Ctrl + Shift + C on the PC or tap Send to PC / Send copied on the phone. Ctrl + C and Ctrl + V are never watched.
+- **Text and links only.** Both devices refuse anything else, including pictures and files, even if the other device tries to send it. Text is checked as UTF-8 and limited to 1 MB. Nothing received is opened or run; links open only when you tap Open.
+- **Encrypted, paired devices only,** over the same mutually authenticated TLS connection as files. Each paired device has its own "Share copied items" switch.
+- **Private stays private.** Items that the copying app marks private (password managers, one-time codes) are skipped. A copy faster than a person could make is refused.
+- **Short lived.** Items expire after 2 minutes by default; history is off by default and never written to disk. After Ctrl + Shift + V, your own copied text is put back on the PC clipboard.
 
 ## Limits (honest)
 
-- **Automatic copy trusts the other device's clipboard.** If malware controls your PC, it could place text on the PC clipboard that then lands on the phone (or the other way round), hoping you paste it somewhere, for example a changed bank account number or a command. It can't run anything by itself. Glance at what you paste when it matters, and turn off the automatic switches if you prefer to send by hand.
-- **Ctrl + C in password fields of apps that don't mark them private** looks like ordinary text. Most password managers mark their copies; if yours doesn't, turn off "Send what I copy to my phone" or use the shortcut only.
+- **Pasted text comes from the other device.** If malware controls your PC, it could swap the text you send. ClickDrop never runs it; glance at what you paste when it matters (bank details, commands).
 
 - **While browsing is on, a compromised browsing device could copy what you shared.** If malware controls your PC while the phone lets it browse, it can read the shared phone folders until browsing switches off. Keep it on only while you need it, and share the smallest folders that work.
 - **The password doesn't stop malware already running as you on the same device.** It could watch you type, or ask DPAPI to decrypt the record. That's why Windows Hello / the fingerprint is also required, and why it switches itself off.

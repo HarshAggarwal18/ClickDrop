@@ -50,9 +50,9 @@ CARDS = [
         "Progress, cancel, try again",
     ]),
     ("Clipboard", "teal", "Copy and paste", "Both ways", [
-        "Copy on the PC: on the phone too",
+        "Ctrl+Shift+C sends to the phone",
         "Ctrl+Shift+V pastes from the phone",
-        "Text, links, code and images",
+        "Text and links only",
         "Links pop up with Open",
         "Expires in 2 min, never stale",
     ]),
