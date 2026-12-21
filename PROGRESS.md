@@ -18,7 +18,8 @@
 ## Version 2: copy here, paste there
 - [ ] Ctrl+Alt+V pastes the latest text/link/image shared from the phone (expires after 2 min, never an older item)
 - [ ] Phone: Share text → ClickDrop and a quick tile; Ctrl+Alt+C sends the PC clipboard to the phone
-- [ ] Changeable shortcuts; history off by default; skip passwords and other sensitive content
+- [x] Changeable shortcuts (Settings → Shortcuts → Change; clash check, "pick a free one", turn off, default)
+- [ ] Clipboard history off by default; skip passwords and other sensitive content
 - [ ] Clipboard stays fast during big transfers (separate connection)
 
 ## Version 3: daily use

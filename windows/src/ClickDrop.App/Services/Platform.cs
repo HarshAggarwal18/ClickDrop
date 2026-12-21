@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -54,6 +55,8 @@ public sealed class Settings
     [JsonPropertyName("startAtSignIn")] public bool StartAtSignIn { get; set; }
     [JsonPropertyName("sendToMenu")] public bool SendToMenu { get; set; }
     [JsonPropertyName("preferredDevice")] public string? PreferredDevice { get; set; }
+    /// <summary>"send", "pause", "received" → "Ctrl+Alt+S" or "off". Missing means the default.</summary>
+    [JsonPropertyName("shortcuts")] public Dictionary<string, string> Shortcuts { get; set; } = new();
 
     private static string FilePath => Path.Combine(AppPaths.Config, "settings.json");
 

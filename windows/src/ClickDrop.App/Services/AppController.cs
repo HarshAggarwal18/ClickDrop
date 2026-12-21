@@ -47,8 +47,6 @@ public enum Reachability
 /// <summary>Owns the engine and connects it to the tray, shortcuts and windows. Lives on the UI thread.</summary>
 public sealed class AppController : INodeHost, IDisposable
 {
-    public const int HotkeySend = 1, HotkeyPause = 2, HotkeyReceived = 3;
-
     private readonly Dispatcher _ui;
     private readonly Dictionary<string, TransferItem> _transferIndex = new();
     private readonly Queue<(IncomingRequest Request, TaskCompletionSource<bool> Answer)> _approvals = new();
@@ -92,7 +90,10 @@ public sealed class AppController : INodeHost, IDisposable
 
     public ObservableCollection<DeviceItem> Devices { get; } = new();
 
-    public Dictionary<int, bool> HotkeyStatus { get; } = new();
+    /// <summary>Shortcuts that couldn't be registered because Windows or another app holds them.</summary>
+    public HashSet<ShortcutAction> ShortcutClashes { get; } = new();
+
+    public event Action? ShortcutsChanged;
 
     public string? StartError { get; private set; }
 
@@ -127,11 +128,7 @@ public sealed class AppController : INodeHost, IDisposable
         }
 
         _hotkeys = new HotkeyManager();
-        HotkeyStatus[HotkeySend] = _hotkeys.RegisterCtrlAlt(HotkeySend, 'S', SendFromExplorer);
-        HotkeyStatus[HotkeyPause] = _hotkeys.RegisterCtrlAlt(HotkeyPause, 'X', () => _ = TogglePauseAsync());
-        HotkeyStatus[HotkeyReceived] = _hotkeys.RegisterCtrlAlt(HotkeyReceived, 'R', OpenReceivedFolder);
-        foreach ((int id, bool ok) in HotkeyStatus)
-            if (!ok) Log.Error($"Shortcut {id} is already used by another app");
+        RegisterShortcuts();
 
         _tray = new TrayIcon(this);
         _presenceTimer.Start();
@@ -252,7 +249,7 @@ public sealed class AppController : INodeHost, IDisposable
         }
         if (Node.IsPaused)
         {
-            Capsule().ShowMessage("ClickDrop is paused", "Press Ctrl+Alt+X to resume, then send again.", isError: true);
+            Capsule().ShowMessage("ClickDrop is paused", $"{ResumeHint()}, then send again.", isError: true);
             return;
         }
 
@@ -396,7 +393,7 @@ public sealed class AppController : INodeHost, IDisposable
     {
         if (Node.IsPaused)
         {
-            Capsule().ShowMessage("ClickDrop is paused", "Resume it before pairing (Ctrl+Alt+X).", isError: true);
+            Capsule().ShowMessage("ClickDrop is paused", $"{ResumeHint()} before pairing.", isError: true);
             return;
         }
         if (_pair is null)
@@ -460,7 +457,7 @@ public sealed class AppController : INodeHost, IDisposable
             await Node.PauseAsync();
             _pair?.Close();
             TargetReachability = Reachability.Unknown;
-            Capsule().ShowMessage("ClickDrop paused", "All connections closed. Nothing can be sent or received until you resume (Ctrl+Alt+X).", isError: false);
+            Capsule().ShowMessage("ClickDrop paused", $"All connections closed. Nothing can be sent or received until you resume: {ResumeHint().ToLowerInvariant()}.", isError: false);
         }
         _tray?.Refresh();
         StateChanged?.Invoke();
@@ -517,6 +514,90 @@ public sealed class AppController : INodeHost, IDisposable
         {
             Log.Error("Couldn't change the Send to menu", e);
         }
+    }
+
+    // ───────────────────────── shortcuts ─────────────────────────
+
+    private bool _shortcutsSuspended;
+
+    /// <summary>The shortcut chosen for an action, or null when it's turned off.</summary>
+    public Shortcut? ShortcutFor(ShortcutAction a)
+    {
+        if (!Settings.Shortcuts.TryGetValue(ShortcutInfo.SettingName(a), out string? text)) return ShortcutInfo.Default(a);
+        return text == "off" ? null : Shortcut.Parse(text) ?? ShortcutInfo.Default(a);
+    }
+
+    public string ResumeHint() =>
+        ShortcutFor(ShortcutAction.Pause) is Shortcut s ? $"Press {s} to resume" : "Resume from the ClickDrop icon near the clock";
+
+    private Action ActionFor(ShortcutAction a) => a switch
+    {
+        ShortcutAction.Send => SendFromExplorer,
+        ShortcutAction.Pause => () => _ = TogglePauseAsync(),
+        _ => OpenReceivedFolder,
+    };
+
+    private void RegisterShortcuts()
+    {
+        if (_hotkeys is null) return;
+        ShortcutClashes.Clear();
+        foreach (ShortcutAction a in ShortcutInfo.All)
+        {
+            if (ShortcutFor(a) is not Shortcut s) { _hotkeys.Unregister((int)a); continue; }
+            if (!_hotkeys.Register((int)a, s, ActionFor(a)))
+            {
+                ShortcutClashes.Add(a);
+                Log.Error($"Shortcut {s} is already used by Windows or another app");
+            }
+        }
+        ShortcutsChanged?.Invoke();
+    }
+
+    /// <summary>Lets go of every shortcut while a new one is being recorded, so the keys reach the recorder.</summary>
+    public void SuspendShortcuts()
+    {
+        _shortcutsSuspended = true;
+        foreach (ShortcutAction a in ShortcutInfo.All) _hotkeys?.Unregister((int)a);
+    }
+
+    public void ResumeShortcuts()
+    {
+        _shortcutsSuspended = false;
+        RegisterShortcuts();
+    }
+
+    /// <summary>Why a combination can't be used for an action right now, or null if it can.</summary>
+    public string? ShortcutProblem(ShortcutAction a, Shortcut s)
+    {
+        if (s.Problem() is string p) return p;
+        foreach (ShortcutAction other in ShortcutInfo.All)
+            if (other != a && ShortcutFor(other) == s) return $"ClickDrop already uses {s} for “{ShortcutInfo.Title(other)}”.";
+        bool ours = !_shortcutsSuspended && ShortcutFor(a) == s && !ShortcutClashes.Contains(a);
+        if (!ours && _hotkeys is not null && !_hotkeys.IsFree(s)) return $"Windows or another app already uses {s}. Try different keys.";
+        return null;
+    }
+
+    /// <summary>Saves a new shortcut (null turns it off). Returns why it couldn't, or null when done.</summary>
+    public string? SetShortcut(ShortcutAction a, Shortcut? s)
+    {
+        if (s is Shortcut chosen && ShortcutProblem(a, chosen) is string problem) return problem;
+        Settings.Shortcuts[ShortcutInfo.SettingName(a)] = s?.ToString() ?? "off";
+        if (s == ShortcutInfo.Default(a)) Settings.Shortcuts.Remove(ShortcutInfo.SettingName(a));
+        SaveSettings();
+        if (!_shortcutsSuspended) RegisterShortcuts();
+        else ShortcutsChanged?.Invoke();
+        Log.Info($"Shortcut for {ShortcutInfo.SettingName(a)} set to {s?.ToString() ?? "off"}");
+        return null;
+    }
+
+    /// <summary>The first combination nobody else uses, for "Pick a free one".</summary>
+    public Shortcut? FindFreeShortcut(ShortcutAction a) =>
+        ShortcutInfo.Candidates(a).Cast<Shortcut?>().FirstOrDefault(c => ShortcutProblem(a, c!.Value) is null);
+
+    public void ChangeShortcut(ShortcutAction a, Window owner)
+    {
+        var dialog = new ShortcutWindow(this, a) { Owner = owner };
+        dialog.ShowDialog();
     }
 
     public void SaveSettings()

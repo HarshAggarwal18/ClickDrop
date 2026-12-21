@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -34,9 +35,14 @@ public partial class MainWindow : Window
         Zippy.Float(HeroMascot);
 
         _app.StateChanged += Refresh;
+        _app.ShortcutsChanged += BuildShortcuts;
         _app.TransferItems.CollectionChanged += (_, _) => RefreshTransfers();
         _app.Devices.CollectionChanged += (_, _) => Refresh();
-        Closed += (_, _) => _app.StateChanged -= Refresh;
+        Closed += (_, _) =>
+        {
+            _app.StateChanged -= Refresh;
+            _app.ShortcutsChanged -= BuildShortcuts;
+        };
 
         DragEnter += OnDragOver;
         DragOver += OnDragOver;
@@ -175,39 +181,61 @@ public partial class MainWindow : Window
     private void BuildShortcuts()
     {
         ShortcutList.Children.Clear();
-        AddShortcut(new[] { "Ctrl", "Alt", "S" }, "Send files selected in File Explorer", AppController.HotkeySend);
-        AddShortcut(new[] { "Ctrl", "Alt", "X" }, "Pause or resume all connections", AppController.HotkeyPause);
-        AddShortcut(new[] { "Ctrl", "Alt", "R" }, "Open received files", AppController.HotkeyReceived);
+        foreach (ShortcutAction a in ShortcutInfo.All) AddShortcut(a);
+        Keycaps(DropKeys, _app.ShortcutFor(ShortcutAction.Send));
+        bool sendOn = _app.ShortcutFor(ShortcutAction.Send) is not null;
+        DropHintText.Text = sendOn ? "Or select files in File Explorer and press" : "Or right-click files → Send to → ClickDrop";
     }
 
-    private void AddShortcut(string[] keys, string what, int id)
+    private void Keycaps(Panel panel, Shortcut? s)
     {
-        bool ok = !_app.HotkeyStatus.TryGetValue(id, out bool registered) || registered;
-        if (ShortcutList.Children.Count > 0) ShortcutList.Children.Add(new Border { Style = (Style)FindResource("Divider") });
-        var row = new Grid { Margin = new Thickness(0, 12, 0, 12) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var label = new TextBlock
+        panel.Children.Clear();
+        if (s is not Shortcut shortcut) return;
+        foreach (string key in shortcut.Parts())
         {
-            Text = ok ? what : what + " (another app already uses these keys)",
-            Style = (Style)FindResource("RowTitle"),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 16, 0),
-        };
-        if (!ok) label.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
-        row.Children.Add(label);
-        var caps = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (string key in keys)
-        {
-            caps.Children.Add(new Border
+            panel.Children.Add(new Border
             {
                 Style = (Style)FindResource("Keycap"),
                 Child = new TextBlock { Text = key, Style = (Style)FindResource("KeycapText") },
             });
         }
+    }
+
+    private void AddShortcut(ShortcutAction a)
+    {
+        Shortcut? current = _app.ShortcutFor(a);
+        bool clash = _app.ShortcutClashes.Contains(a);
+        if (ShortcutList.Children.Count > 0) ShortcutList.Children.Add(new Border { Style = (Style)FindResource("Divider") });
+        var row = new Grid { Margin = new Thickness(0, 10, 0, 10) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        text.Children.Add(new TextBlock { Text = ShortcutInfo.Title(a), Style = (Style)FindResource("RowTitle"), TextWrapping = TextWrapping.Wrap });
+        if (clash)
+        {
+            var warn = new TextBlock
+            {
+                Text = "Another app already uses these keys. Choose Change to pick others.",
+                Style = (Style)FindResource("Caption"), Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap,
+            };
+            warn.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
+            text.Children.Add(warn);
+        }
+        row.Children.Add(text);
+
+        var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Opacity = clash ? 0.45 : 1 };
+        if (current is null) caps.Children.Add(new TextBlock { Text = "Off", Style = (Style)FindResource("Secondary"), VerticalAlignment = VerticalAlignment.Center });
+        else Keycaps(caps, current);
         Grid.SetColumn(caps, 1);
         row.Children.Add(caps);
+
+        var change = new Button { Content = "Change", Style = (Style)FindResource("RowButton"), Margin = new Thickness(10, 0, 0, 0) };
+        AutomationProperties.SetName(change, "Change shortcut for " + ShortcutInfo.Title(a));
+        change.Click += (_, _) => _app.ChangeShortcut(a, this);
+        Grid.SetColumn(change, 2);
+        row.Children.Add(change);
         ShortcutList.Children.Add(row);
     }
 

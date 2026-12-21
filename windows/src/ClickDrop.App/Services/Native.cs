@@ -15,7 +15,7 @@ namespace ClickDrop.App.Services;
 public sealed class HotkeyManager : IDisposable
 {
     private const int WmHotkey = 0x0312;
-    private const uint ModAlt = 0x1, ModControl = 0x2, ModNoRepeat = 0x4000;
+    private const uint ModNoRepeat = 0x4000;
 
     private readonly HwndSource _source;
     private readonly Dictionary<int, Action> _actions = new();
@@ -27,12 +27,27 @@ public sealed class HotkeyManager : IDisposable
         _source.AddHook(WndProc);
     }
 
-    /// <summary>Registers Ctrl+Alt+key. Returns false if another app already uses it.</summary>
-    public bool RegisterCtrlAlt(int id, char key, Action action)
+    /// <summary>Registers a shortcut. Returns false if Windows or another app already uses it.</summary>
+    public bool Register(int id, Shortcut shortcut, Action action)
     {
-        bool ok = RegisterHotKey(_source.Handle, id, ModControl | ModAlt | ModNoRepeat, (uint)char.ToUpperInvariant(key));
+        Unregister(id);
+        bool ok = RegisterHotKey(_source.Handle, id, shortcut.NativeModifiers | ModNoRepeat, shortcut.VirtualKey);
         if (ok) _actions[id] = action;
         return ok;
+    }
+
+    public void Unregister(int id)
+    {
+        if (_actions.Remove(id)) UnregisterHotKey(_source.Handle, id);
+    }
+
+    /// <summary>True if nobody holds this combination right now (tries it, then lets it go).</summary>
+    public bool IsFree(Shortcut shortcut)
+    {
+        const int probe = 0xBFF0;
+        if (!RegisterHotKey(_source.Handle, probe, shortcut.NativeModifiers | ModNoRepeat, shortcut.VirtualKey)) return false;
+        UnregisterHotKey(_source.Handle, probe);
+        return true;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -47,7 +62,8 @@ public sealed class HotkeyManager : IDisposable
 
     public void Dispose()
     {
-        foreach (int id in _actions.Keys) UnregisterHotKey(_source.Handle, id);
+        foreach (int id in _actions.Keys.ToList()) UnregisterHotKey(_source.Handle, id);
+        _actions.Clear();
         _source.Dispose();
     }
 
@@ -72,7 +88,7 @@ public static class ExplorerSelection
         IntPtr foreground = GetForegroundWindow();
         string cls = ClassName(foreground);
         if (cls is not ("CabinetWClass" or "ExploreWClass"))
-            return new ExplorerResult(Array.Empty<string>(), "Select files in File Explorer, then press Ctrl+Alt+S.");
+            return new ExplorerResult(Array.Empty<string>(), "Select files in File Explorer first, then press the send shortcut again.");
 
         IntPtr activeTab = FindWindowEx(foreground, IntPtr.Zero, "ShellTabWindowClass", null);
         Type? shellType = Type.GetTypeFromProgID("Shell.Application");
@@ -104,7 +120,7 @@ public static class ExplorerSelection
                 }
             }
             chosen ??= candidates.FirstOrDefault();
-            if (chosen is null) return new ExplorerResult(Array.Empty<string>(), "Select files in File Explorer, then press Ctrl+Alt+S.");
+            if (chosen is null) return new ExplorerResult(Array.Empty<string>(), "Select files in File Explorer first, then press the send shortcut again.");
 
             var files = new List<string>();
             bool folders = false;

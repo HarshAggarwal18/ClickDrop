@@ -130,11 +130,9 @@
                         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="DropTitle" Text="Drop files here" FontWeight="SemiBold" />
                             <WrapPanel x:Name="DropHint" Margin="0,4,0,0">
-                                <TextBlock Text="Or select files in File Explorer and press" Style="{StaticResource Secondary}" TextWrapping="NoWrap"
-                                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Border Style="{StaticResource Keycap}"><TextBlock Text="Ctrl" Style="{StaticResource KeycapText}" /></Border>
-                                <Border Style="{StaticResource Keycap}"><TextBlock Text="Alt" Style="{StaticResource KeycapText}" /></Border>
-                                <Border Style="{StaticResource Keycap}"><TextBlock Text="S" Style="{StaticResource KeycapText}" /></Border>
+                                <TextBlock x:Name="DropHintText" Text="Or select files in File Explorer and press" Style="{StaticResource Secondary}"
+                                           TextWrapping="NoWrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <StackPanel x:Name="DropKeys" Orientation="Horizontal" />
                             </WrapPanel>
                         </StackPanel>
                     </Grid>
@@ -358,7 +356,7 @@
                     <StackPanel x:Name="ShortcutList" />
                 </Border>
                 <TextBlock Style="{StaticResource Caption}" Margin="4,10,0,0"
-                           Text="Your usual Ctrl + C and Ctrl + V don't change. Choosing your own shortcuts comes in the next version." />
+                           Text="These work in every app. If one clashes with another program, choose Change. Your usual Ctrl + C and Ctrl + V never change." TextWrapping="Wrap" />
 
                 <TextBlock Text="Windows" Style="{StaticResource SectionLabel}" />
                 <Border Style="{StaticResource Group}">

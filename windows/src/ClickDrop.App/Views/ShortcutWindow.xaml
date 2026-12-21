@@ -1,0 +1,43 @@
+<Window x:Class="ClickDrop.App.Views.ShortcutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Change shortcut · ClickDrop" Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="14"
+        Icon="/Assets/ClickDrop.ico">
+    <StackPanel Margin="32,26,32,26">
+        <TextBlock Text="Change shortcut" Style="{StaticResource Heading}" FontSize="20" />
+        <TextBlock x:Name="ActionText" Style="{StaticResource Secondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+        <!-- The recorder: shows what you're pressing. -->
+        <Border x:Name="Recorder" Margin="0,20,0,0" Height="92" CornerRadius="16" BorderThickness="1.5"
+                Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource StrokeBrush}">
+            <Grid>
+                <StackPanel x:Name="Keys" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock x:Name="Placeholder" Text="Press the keys you want" Style="{StaticResource Lead}"
+                           Foreground="{DynamicResource SubtleTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <DockPanel Margin="2,10,0,0" MinHeight="40">
+            <TextBlock x:Name="StatusGlyph" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="0,2,8,0"
+                       VerticalAlignment="Top" Visibility="Collapsed" />
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap"
+                       Text="For example Ctrl + Alt + S, or Ctrl + Shift + Alt + S. Esc cancels." />
+        </DockPanel>
+
+        <WrapPanel Margin="0,8,0,0">
+            <Button x:Name="FreeButton" Content="Pick a free one for me" Style="{StaticResource SecondaryButton}" Click="OnPickFree" Focusable="False" />
+            <Button x:Name="DefaultButton" Style="{StaticResource GhostButton}" Margin="6,0,0,0" Click="OnDefault" Focusable="False" />
+            <Button x:Name="OffButton" Content="Turn off" Style="{StaticResource GhostButton}" Margin="2,0,0,0" Click="OnOff" Focusable="False" />
+        </WrapPanel>
+
+        <Border Style="{StaticResource Divider}" Margin="0,22,0,18" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Cancel" Style="{StaticResource SecondaryButton}" MinWidth="96" Click="OnCancel" Focusable="False" />
+            <Button x:Name="SaveButton" Content="Save" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="8,0,0,0"
+                    IsEnabled="False" Click="OnSave" Focusable="False" />
+        </StackPanel>
+    </StackPanel>
+</Window>

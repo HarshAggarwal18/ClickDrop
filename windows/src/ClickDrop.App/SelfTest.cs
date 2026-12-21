@@ -1,4 +1,5 @@
 using System;
+using System.Windows.Input;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -57,6 +58,14 @@ public static class SelfTest
         catch (Exception e)
         {
             Fail("engine checks crashed: " + e);
+        }
+        try
+        {
+            RunShortcutChecks();
+        }
+        catch (Exception e)
+        {
+            Fail("shortcut checks crashed: " + e);
         }
         try
         {
@@ -194,6 +203,40 @@ public static class SelfTest
 
     // ───────────────────────── screens ─────────────────────────
 
+    private static void RunShortcutChecks()
+    {
+        var ctrlAlt = ModifierKeys.Control | ModifierKeys.Alt;
+        foreach (string text in new[] { "Ctrl+Alt+S", "Ctrl+Alt+Shift+F9", "Win+Alt+R", "Ctrl+Shift+7" })
+            Check(Shortcut.Parse(text)?.ToString() == text, $"shortcut {text} saves and loads unchanged");
+        Check(new Shortcut(ModifierKeys.Control, Key.C).Problem() is not null, "Ctrl+C can't be taken (normal copy keeps working)");
+        Check(new Shortcut(ModifierKeys.Shift, Key.A).Problem() is not null, "Shift+A can't be taken (typing keeps working)");
+        Check(new Shortcut(ctrlAlt, Key.S).Problem() is null, "Ctrl+Alt+S is allowed");
+
+        // A clash with another program, played by a second registration.
+        var probe = new Shortcut(ctrlAlt | ModifierKeys.Shift, Key.F12);
+        using (var other = new HotkeyManager())
+        using (var ours = new HotkeyManager())
+        {
+            bool held = other.Register(77, probe, () => { });
+            Check(held, "another program can hold a shortcut");
+            Check(!ours.IsFree(probe) && !ours.Register(1, probe, () => { }), "a shortcut held by another program is reported as taken");
+            other.Unregister(77);
+            Check(ours.IsFree(probe), "it's reported free once the other program lets go");
+        }
+
+        var app = new AppController(Application.Current.Dispatcher);
+        Check(app.SetShortcut(ShortcutAction.Pause, ShortcutInfo.Default(ShortcutAction.Send)) is not null,
+            "the same keys can't be used for two ClickDrop actions");
+        var custom = new Shortcut(ctrlAlt | ModifierKeys.Shift, Key.D);
+        Check(app.SetShortcut(ShortcutAction.Send, custom) is null && Settings.Load().Shortcuts.GetValueOrDefault("send") == "Ctrl+Alt+Shift+D",
+            "a new send shortcut is saved");
+        Check(app.SetShortcut(ShortcutAction.Received, null) is null && app.ShortcutFor(ShortcutAction.Received) is null,
+            "a shortcut can be turned off");
+        app.SetShortcut(ShortcutAction.Send, ShortcutInfo.Default(ShortcutAction.Send));
+        app.SetShortcut(ShortcutAction.Received, ShortcutInfo.Default(ShortcutAction.Received));
+        Check(Settings.Load().Shortcuts.Count == 0, "going back to the defaults leaves nothing custom behind");
+    }
+
     private static async Task RenderScreensAsync(string outDir)
     {
         var app = new AppController(Application.Current.Dispatcher);
@@ -237,6 +280,14 @@ public static class SelfTest
             await Capture(main, Path.Combine(outDir, $"06-devices-{suffix}.png"), dark);
             main.SelectTab(2);
             await Capture(main, Path.Combine(outDir, $"07-settings-{suffix}.png"), dark);
+
+            // Changing a shortcut: a free combination in light, a clash with another action in dark.
+            var shortcut = new ShortcutWindow(app, ShortcutAction.Send) { Owner = main };
+            shortcut.ShowCandidate(dark
+                ? ShortcutInfo.Default(ShortcutAction.Pause)
+                : new Shortcut(ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, Key.S));
+            await Capture(shortcut, Path.Combine(outDir, $"10-shortcut-{suffix}.png"), dark);
+            shortcut.Close();
             main.Close();
 
             // Capsule: sending, then an approval request.

@@ -53,7 +53,9 @@ Newer, untagged builds are in the **Actions** tab: open the latest green **Build
 | Ctrl + Alt + X | Pause / resume all connections (emergency stop) |
 | Ctrl + Alt + R | Open the received-files folder |
 
-Normal Ctrl + C / Ctrl + V are untouched. If a shortcut is taken by another app, Settings shows it.
+These are the defaults. To change one: **Settings → Shortcuts → Change**, then press the keys you want. ClickDrop says straight away if Windows or another app already uses them, or choose **Pick a free one for me**. You can also turn a shortcut off or go back to the default. A shortcut needs at least two of Ctrl, Alt and Shift (or the Windows key), so normal typing and Ctrl + C / Ctrl + V always keep working.
+
+Limit: ClickDrop can only detect clashes with system-wide shortcuts. A shortcut that works only inside one app (a game, an editor) isn't visible to it; if pressing yours does something else in that app, pick different keys.
 
 ## Security in one minute
 
