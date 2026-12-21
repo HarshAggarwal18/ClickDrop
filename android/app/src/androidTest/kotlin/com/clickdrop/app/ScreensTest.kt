@@ -145,15 +145,17 @@ class ScreensTest {
                         .map { com.clickdrop.core.BrowseEntry(it.name, it.isDirectory, if (it.isFile) it.length() else -1, it.lastModified()) }, false)
                 override fun open(peerPin: String, path: String) = OutgoingFile.fromFile(File(shared, path.substringAfter('/')))
             }
-            inst.startActivitySync(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_BROWSE, true)
+            // The activity is already open, so it gets the request through onNewIntent (no new activity starts).
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_BROWSE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            Thread.sleep(2500)
             settle()
             both("a08-browse-pc")
             val got = engine.node.requestFile(pc.identity.pin, "Documents/Thesis draft.pdf")
             assertEquals(32, got.length)
             waitFor("the requested file") { engine.inbox.list().any { it.name == "Thesis draft.pdf" } }
-            inst.startActivitySync(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, 0)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            shell("input keyevent KEYCODE_BACK")
+            settle()
 
             // Asking first: turn off "Receive without asking" and send one more.
             engine.setAutoReceive(pc.identity.pin, false)
