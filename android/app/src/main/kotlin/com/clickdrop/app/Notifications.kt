@@ -29,6 +29,8 @@ object Notifications {
     private const val CH_DONE = "done"
     private const val CH_REQUESTS = "requests"
     private const val CH_CLIPS = "clips"
+    private const val CH_UPDATES = "updates"
+    private const val UPDATE_ID = 4200
     private const val CLIP_ID = 4000
     private const val CH_SHARING = "sharing"
     private const val SHARING_ID = 4100
@@ -47,6 +49,9 @@ object Notifications {
             NotificationChannel(CH_SHARING, "Your PC can browse this phone", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Shown the whole time your PC can look through the folders you shared."
                 setShowBadge(false)
+            },
+            NotificationChannel(CH_UPDATES, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When a new version of ClickDrop is out."
             },
             NotificationChannel(CH_CLIPS, "Copied on your PC", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Text and links sent from your PC with Ctrl+Shift+C."
@@ -222,6 +227,16 @@ object Notifications {
     }
 
     fun cancelSharing(context: Context) = NotificationManagerCompat.from(context).cancel(SHARING_ID)
+
+    fun update(context: Context, version: String) = post(context, UPDATE_ID,
+        NotificationCompat.Builder(context, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(BRAND)
+            .setContentTitle("ClickDrop $version is out")
+            .setContentText("Open Settings › Updates to install it. Your pairing stays.")
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context, 2))
+            .build())
 
     fun cancelClip(context: Context) = NotificationManagerCompat.from(context).cancel(CLIP_ID)
 

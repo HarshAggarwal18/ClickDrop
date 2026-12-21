@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clickdrop.app.BuildConfig
+import kotlinx.coroutines.launch
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.os.Build
@@ -215,6 +216,7 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
                 }
             }
         }
+        UpdatesSection()
         Spacer(Modifier.height(18.dp))
         Secondary("ClickDrop ${BuildConfig.VERSION_NAME} · local network only", Modifier.fillMaxWidth(), center = true, size = 12)
     }
@@ -263,5 +265,67 @@ fun SettingsScreen(engine: Engine, padding: PaddingValues, onPair: () -> Unit) {
             dismissButton = { TextButton({ removing = null }) { Text("Cancel", color = LocalPalette.current.text) } },
             containerColor = LocalPalette.current.card,
         )
+    }
+}
+
+
+private sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data class Downloading(val version: String, val progress: Float) : UpdateState
+    data class Message(val text: String) : UpdateState
+    data class Ready(val version: String, val apk: java.io.File) : UpdateState
+}
+
+/** Check for updates: downloads the newest ClickDrop from GitHub, checks it, and hands it to Android's installer. */
+@Composable
+private fun UpdatesSection() {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    var auto by remember { mutableStateOf(com.clickdrop.app.Updater.autoCheck(context)) }
+
+    fun check() {
+        state = UpdateState.Checking
+        scope.launch {
+            state = try {
+                when (val o = com.clickdrop.app.Updater.prepare(context) { p ->
+                    scope.launch { state = UpdateState.Downloading((state as? UpdateState.Downloading)?.version ?: "", p) }
+                }) {
+                    com.clickdrop.app.Updater.Outcome.UpToDate -> UpdateState.Message("You have the latest version.")
+                    is com.clickdrop.app.Updater.Outcome.NewKey -> UpdateState.Message(
+                        "ClickDrop ${o.release.version} is signed with ClickDrop's new permanent key, so Android needs one last uninstall: " +
+                        "uninstall ClickDrop, install the new APK from the Releases page, and pair again. After that, updates install from here.")
+                    is com.clickdrop.app.Updater.Outcome.Ready -> UpdateState.Ready(o.release.version, o.apk)
+                }
+            } catch (e: Exception) {
+                UpdateState.Message(e.message ?: "Couldn't check for updates. Check your internet connection.")
+            }
+            (state as? UpdateState.Ready)?.let { com.clickdrop.app.Updater.install(context, it.apk) }
+        }
+    }
+
+    SectionLabel("Updates")
+    Card {
+        Text("ClickDrop ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        Spacer(Modifier.height(4.dp))
+        Secondary(when (val s = state) {
+            UpdateState.Idle -> "Updates come from ClickDrop's GitHub releases. Each one is checked before Android installs it over this one, keeping your pairing."
+            UpdateState.Checking -> "Checking…"
+            is UpdateState.Downloading -> "Downloading… ${(s.progress * 100).toInt()}%"
+            is UpdateState.Message -> s.text
+            is UpdateState.Ready -> "ClickDrop ${s.version} is downloaded and checked. Tap Update on Android's screen. If Android asks, allow ClickDrop to install apps."
+        }, size = 13)
+        Row {
+            when (val s = state) {
+                UpdateState.Checking, is UpdateState.Downloading -> {}
+                is UpdateState.Ready -> QuietButton("Install ${s.version}") { com.clickdrop.app.Updater.install(context, s.apk) }
+                else -> QuietButton("Check for updates") { check() }
+            }
+        }
+        Hairline()
+        SwitchRow("Check once a day", "Tells you when a new version is out. Uses the internet only for that, and sends nothing about you.", auto) {
+            auto = it; com.clickdrop.app.Updater.setAutoCheck(context, it)
+        }
     }
 }

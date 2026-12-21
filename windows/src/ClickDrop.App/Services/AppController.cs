@@ -97,6 +97,16 @@ public sealed class AppController : INodeHost, IDisposable
         if (Settings.Gaming == GamingMode.Automatic) _gamingTimer.Start();
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        // Checked hourly whether a day has passed; the first check waits a few minutes after start.
+        _updateTimer = new DispatcherTimer(TimeSpan.FromHours(1), DispatcherPriority.Background, (_, _) => _ = DailyUpdateCheckAsync(), _ui);
+        _updateTimer.Start();
+        DispatcherTimer first = new(TimeSpan.FromMinutes(3), DispatcherPriority.Background, (t, args) =>
+        {
+            ((DispatcherTimer)t!).Stop();
+            if (Installer.IsInstalledCopy) Updater.Clear(); // the download that installed this version
+            _ = DailyUpdateCheckAsync();
+        }, _ui);
+        first.Start();
         UpdateGaming();
         RefreshDevices();
     }
@@ -277,6 +287,7 @@ public sealed class AppController : INodeHost, IDisposable
         _presenceTimer.Stop();
         _gamingTimer.Stop();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _updateTimer.Stop();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         Sharing.Dispose();
         _hotkeys?.Dispose();
@@ -342,6 +353,44 @@ public sealed class AppController : INodeHost, IDisposable
             Log.Info("Removed a paired device");
             TargetReachability = Reachability.Unknown;
             _ = CheckReachableAsync();
+        }
+    }
+
+    private readonly DispatcherTimer _updateTimer;
+    private readonly Updater _updater = new();
+
+    /// <summary>The newest release when it's newer than this copy, else null.</summary>
+    public async Task<Updater.Release?> CheckForUpdateAsync()
+    {
+        Updater.Release latest = await _updater.LatestAsync();
+        Settings.LastUpdateCheck = DateTimeOffset.UtcNow;
+        Settings.Save();
+        return Updater.IsNewer(latest.Version, Installer.Version) ? latest : null;
+    }
+
+    /// <summary>Downloads and checks the update, then hands over: the new exe closes this one and replaces the installed copy.</summary>
+    public async Task InstallUpdateAsync(Updater.Release release, IProgress<double>? progress)
+    {
+        string exe = await _updater.DownloadAsync(release, progress);
+        Log.Info($"Update {release.Version} downloaded and checked; handing over");
+        Updater.HandOver(exe);
+    }
+
+    private async Task DailyUpdateCheckAsync()
+    {
+        if (!Settings.AutoUpdate || _sessionLocked || _suspended) return;
+        if (DateTimeOffset.UtcNow - Settings.LastUpdateCheck < TimeSpan.FromHours(24)) return;
+        try
+        {
+            Updater.Release? update = await CheckForUpdateAsync();
+            if (update is null || update.Version == Settings.AnnouncedVersion) return;
+            Settings.AnnouncedVersion = update.Version;
+            Settings.Save();
+            Capsule().ShowMessage($"ClickDrop {update.Version} is out", "Open ClickDrop › Settings › Updates to install it.", isError: false);
+        }
+        catch (Exception e)
+        {
+            Log.Info("Update check failed: " + e.Message);
         }
     }
 

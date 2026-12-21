@@ -39,6 +39,12 @@ Browsing lets one paired device list folders and copy files from the other. It i
 - **Private stays private.** Items that the copying app marks private (password managers, one-time codes) are skipped. A copy faster than a person could make is refused.
 - **Short lived.** Items expire after 2 minutes by default; history is off by default and never written to disk. After Ctrl + Shift + V, your own copied text is put back on the PC clipboard.
 
+## Updates
+- Check for updates contacts only `api.github.com` and GitHub's download servers, over HTTPS, and sends nothing about you or your devices beyond what any web request carries (your IP address). The daily check can be switched off.
+- A download is used only if its SHA-256 matches the release's `SHA256SUMS.txt`; otherwise it's deleted.
+- **Phone:** Android itself refuses an update signed with a different key, and ClickDrop checks this before asking. Whoever controls the signing key controls updates, so keep the key backup private.
+- **PC:** the exe isn't code-signed, so the checksum proves only that the download is complete and matches what the release published. If someone took over the GitHub account, they could publish a harmful release. Protect the account with two-factor sign-in.
+
 ## Limits (honest)
 
 - **Pasted text comes from the other device.** If malware controls your PC, it could swap the text you send. ClickDrop never runs it; glance at what you paste when it matters (bank details, commands).

@@ -5,7 +5,7 @@
 # ClickDrop
 
 **Your Android phone and Windows PC, paired once.**<br>
-Files, copied text and links move between them on your own Wi-Fi. No account, no cloud, no internet.
+Files, copied text and links move between them on your own Wi-Fi. No account, no cloud, and no internet needed (it's used only to check for ClickDrop updates, which you can switch off).
 
 [**⬇ Download the latest release**](https://github.com/HarshAggarwal18/ClickDrop/releases/latest) &nbsp;·&nbsp; [How to use it](#how-to-use-it) &nbsp;·&nbsp; [Security](docs/SECURITY.md) &nbsp;·&nbsp; [What's next](PROGRESS.md)
 
@@ -112,7 +112,7 @@ Look through the other device's shared folders and copy what you need.
 - **Clear errors:** every failure says what to do next, such as “The connection dropped. When both devices are back on the same Wi-Fi, choose Try again.”
 - **Start with Windows** and **Send to menu** are opt-in in Settings.
 - **Easy on the battery:** nothing runs on a timer while idle. The phone only wakes when the PC actually connects, and holds Wi-Fi awake only during a transfer. The PC checks whether the phone is reachable every 30 s only while ClickDrop's window is open, otherwise every 10 minutes (15 on battery), and never while the PC is locked or asleep.
-- **Updates:** run a newer `ClickDrop.exe` and it replaces the installed one in place (settings and pairing kept). On the phone, open the new APK and tap **Update**, once the permanent signing key is set up (see [Releases](#for-developers)).
+- **Updates:** Settings → Updates → **Check for updates**, on the PC and the phone. ClickDrop downloads the new version from this repository's releases, checks it against the release's checksums (and, on the phone, that it's signed with the same key), then installs it over the current copy, keeping your pairing. A daily check tells you when one is out; switch it off in the same place. Phone updates need the permanent signing key set up once (see [For developers](#for-developers)).
 </details>
 
 <details>

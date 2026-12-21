@@ -614,7 +614,40 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource Caption}" Margin="4,10,0,0"
-                           Text="Connections are encrypted, and both devices prove who they are with keys exchanged when you paired. Only your local network is used: no account, no cloud, no internet. Unknown devices are refused, and ClickDrop has no way to browse, open or run anything on the other device." />
+                           Text="Connections are encrypted, and both devices prove who they are with keys exchanged when you paired. Only your local network is used: no account and no cloud. The internet is used only to check for ClickDrop updates. Unknown devices are refused, and ClickDrop has no way to browse, open or run anything on the other device." />
+
+                <TextBlock Text="Updates" Style="{StaticResource SectionLabel}" />
+                <Border Style="{StaticResource Group}">
+                    <StackPanel>
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock x:Name="UpdateTitle" Text="ClickDrop" Style="{StaticResource RowTitle}" />
+                                <TextBlock x:Name="UpdateStatus" Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap"
+                                           Text="Updates install over this copy, so there's only ever one ClickDrop and your pairing stays." />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="UpdateButton" Content="Check for updates" Style="{StaticResource RowButton}"
+                                    VerticalAlignment="Center" Click="OnCheckForUpdates" />
+                        </Grid>
+                        <Border Style="{StaticResource Divider}" />
+                        <Grid Margin="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Check once a day" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="Tells you when a new version is out. Uses the internet only for that, and sends nothing about you."
+                                           Style="{StaticResource Caption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="AutoUpdateSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Check for updates once a day" Click="OnAutoUpdateToggled" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
                 <TextBlock x:Name="VersionText" Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,28,0,0" />
             </StackPanel>

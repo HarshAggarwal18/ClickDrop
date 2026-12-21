@@ -44,6 +44,12 @@
 - [x] Banner and ongoing notification while on; every folder opened and file copied is listed
 - [ ] **Real-device test**: browse the Galaxy from the PC and the PC from the Galaxy; lock each device and check browsing stops
 
+## Updates (v1.4.0)
+- [x] PC: Settings → Updates downloads the newest release, checks its SHA-256 against SHA256SUMS.txt and replaces the installed copy in place (one app, pairing kept); daily check, can be switched off
+- [x] Phone: same, plus a check that the APK carries the installed app's signing key, then Android's Update screen
+- [ ] Store the permanent phone signing key (`tools/Set up phone updates.cmd`), then one last uninstall; after that phone updates install from inside the app
+- [ ] **Real-device test**: update the PC from 1.4.0 to the next release from Settings → Updates
+
 ## Later
 - Photo or document scan requested from the PC (confirmed on the phone)
 - Shared space for files, screenshots and links

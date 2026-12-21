@@ -41,6 +41,8 @@ public partial class MainWindow : Window
         ClipHistorySwitch.IsChecked = _app.Settings.ClipHistory;
         PhoneToClipboardSwitch.IsChecked = _app.Settings.PhoneToClipboard;
         KeepHistorySwitch.IsChecked = _app.Settings.KeepHistory;
+        AutoUpdateSwitch.IsChecked = _app.Settings.AutoUpdate;
+        UpdateTitle.Text = $"ClickDrop {version}";
         BuildGaming();
         FilesPage.Attach(_app);
         _app.BrowseChanged += RefreshSharingBanner;
@@ -185,6 +187,44 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this, "Clear the list of past transfers? Files you received stay where they are.", "Clear history",
                 MessageBoxButton.OKCancel, MessageBoxImage.None) != MessageBoxResult.OK) return;
         _app.History.Clear();
+    }
+
+    private void OnAutoUpdateToggled(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.AutoUpdate = AutoUpdateSwitch.IsChecked == true;
+        _app.Settings.Save();
+    }
+
+    private Updater.Release? _pendingUpdate;
+
+    /// <summary>First press checks; when a newer version is out, the button becomes "Update to X" and installs it in place.</summary>
+    private async void OnCheckForUpdates(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            if (_pendingUpdate is null)
+            {
+                UpdateStatus.Text = "Checking…";
+                _pendingUpdate = await _app.CheckForUpdateAsync();
+                UpdateStatus.Text = _pendingUpdate is null ? "You have the latest version."
+                    : $"ClickDrop {_pendingUpdate.Version} is out. It installs over this copy and keeps your pairing.";
+                UpdateButton.Content = _pendingUpdate is null ? "Check for updates" : $"Update to {_pendingUpdate.Version}";
+            }
+            else
+            {
+                var progress = new Progress<double>(p => UpdateStatus.Text = $"Downloading… {p:P0}");
+                await _app.InstallUpdateAsync(_pendingUpdate, progress);
+                UpdateStatus.Text = "Checked. ClickDrop restarts on the new version in a moment…";
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = ex is System.Net.Http.HttpRequestException or System.Threading.Tasks.TaskCanceledException
+                ? "Couldn't reach GitHub. Check your internet connection." : ex.Message;
+        }
+        UpdateButton.IsEnabled = true;
     }
 
     private void OnKeepHistoryToggled(object sender, RoutedEventArgs e)

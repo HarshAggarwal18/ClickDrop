@@ -1,5 +1,8 @@
 package com.clickdrop.app
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -135,6 +138,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A finished update leaves its APK behind; the new version tidies it up.
+        if (savedInstanceState == null) Updater.clear(this)
         tab = savedInstanceState?.getInt(EXTRA_TAB) ?: intent.getIntExtra(EXTRA_TAB, 0)
         browsing = savedInstanceState?.getBoolean(EXTRA_BROWSE) ?: intent.getBooleanExtra(EXTRA_BROWSE, false)
         val engine = engine
@@ -180,6 +185,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         engine.refreshInbox()
+        lifecycleScope.launch { Updater.dailyCheck(applicationContext)?.let { Notifications.update(applicationContext, it.version) } }
     }
 
     private fun startScan() {

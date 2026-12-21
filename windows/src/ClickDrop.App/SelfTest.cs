@@ -78,6 +78,14 @@ public static class SelfTest
         }
         try
         {
+            await RunUpdateChecksAsync();
+        }
+        catch (Exception e)
+        {
+            Fail("update checks crashed: " + e);
+        }
+        try
+        {
             await RenderScreensAsync(outDir);
         }
         catch (Exception e)
@@ -88,6 +96,54 @@ public static class SelfTest
         File.WriteAllText(Path.Combine(outDir, "selftest.txt"), Report.ToString());
         Console.WriteLine(Report.ToString());
         return _failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>The updater against a fake GitHub on this PC: it takes a matching download and deletes a tampered one.</summary>
+    private static async Task RunUpdateChecksAsync()
+    {
+        Check(Updater.IsNewer("v1.10.0", "1.9.2") && !Updater.IsNewer("1.3.0", "1.3.0") && !Updater.IsNewer("v1.2.9", "1.3.0"),
+            "update versions compare correctly (1.10 is newer than 1.9)");
+        int port = 48000 + Random.Shared.Next(1000);
+        string root = $"http://localhost:{port}/";
+        byte[] exe = System.Text.Encoding.ASCII.GetBytes("MZ pretend ClickDrop " + Guid.NewGuid());
+        string goodSum = Convert.ToHexString(SHA256.HashData(exe)).ToLowerInvariant();
+        string sums = goodSum + "  ClickDrop.exe\n";
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add(root);
+        server.Start();
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await server.GetContextAsync(); } catch (Exception) { return; }
+                string path = c.Request.Url!.AbsolutePath;
+                byte[] body = path switch
+                {
+                    "/latest" => System.Text.Encoding.UTF8.GetBytes(
+                        $"{{\"tag_name\":\"v99.0.0\",\"assets\":[{{\"name\":\"ClickDrop.exe\",\"size\":{exe.Length},\"browser_download_url\":\"{root}exe\"}}," +
+                        $"{{\"name\":\"SHA256SUMS.txt\",\"size\":1,\"browser_download_url\":\"{root}sums\"}}]}}"),
+                    "/exe" => exe,
+                    "/sums" => System.Text.Encoding.ASCII.GetBytes(sums),
+                    _ => Array.Empty<byte>(),
+                };
+                c.Response.ContentLength64 = body.Length;
+                await c.Response.OutputStream.WriteAsync(body);
+                c.Response.Close();
+            }
+        });
+        var updater = new Updater(root + "latest");
+        Updater.Release release = await updater.LatestAsync();
+        Check(release.Version == "99.0.0" && Updater.IsNewer(release.Version, Installer.Version), "update check finds the newer release");
+        string file = await updater.DownloadAsync(release, null);
+        Check(File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(exe), "update download matches its checksum and is kept");
+
+        sums = new string('0', 64) + "  ClickDrop.exe\n"; // as if someone changed the file
+        bool refused = false;
+        try { await updater.DownloadAsync(release, null); } catch (IOException) { refused = true; }
+        Check(refused && !File.Exists(file), "a download that doesn't match its checksum is refused and deleted");
+        server.Stop();
+        Updater.Clear();
     }
 
     private static void Pass(string what) => Report.AppendLine("PASS " + what);

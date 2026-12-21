@@ -76,6 +76,11 @@ public sealed class Settings
     [JsonPropertyName("browseFolders")] public List<string> BrowseFolders { get; set; } = new();
     /// <summary>Browsing switches itself off after this many minutes.</summary>
     [JsonPropertyName("browseMinutes")] public int BrowseMinutes { get; set; } = 15;
+    /// <summary>Look for a new ClickDrop on GitHub once a day.</summary>
+    [JsonPropertyName("autoUpdate")] public bool AutoUpdate { get; set; } = true;
+    [JsonPropertyName("lastUpdateCheck")] public DateTimeOffset LastUpdateCheck { get; set; }
+    /// <summary>The newest version already announced, so the same one isn't announced every day.</summary>
+    [JsonPropertyName("announcedVersion")] public string? AnnouncedVersion { get; set; }
 
     private static string FilePath => Path.Combine(AppPaths.Config, "settings.json");
 
