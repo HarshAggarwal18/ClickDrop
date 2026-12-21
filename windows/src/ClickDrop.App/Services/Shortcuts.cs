@@ -113,7 +113,7 @@ public static class ShortcutInfo
         ShortcutAction.Send => "Send files selected in File Explorer",
         ShortcutAction.Pause => "Pause or resume all connections",
         ShortcutAction.PasteFromPhone => "Paste what you shared from your phone",
-        ShortcutAction.SendClipboard => "Send what you copied on this PC to your phone",
+        ShortcutAction.SendClipboard => "Copy what's selected and send it to your phone",
         _ => "Open received files",
     };
 
