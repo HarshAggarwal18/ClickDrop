@@ -243,6 +243,7 @@ public sealed partial class ClickDropNode : IAsyncDisposable
     private string StartSend(string peerPin, IReadOnlyList<OutgoingFile> files, string? requestId)
     {
         TrustedDevice peer = _trust.Find(peerPin) ?? throw new ClickDropException("not-paired", Messages.Describe("not-paired"));
+        if (requestId is not null && _jobs.ContainsKey(requestId)) throw new ClickDropException(Reasons.Protocol, Messages.Describe(Reasons.Protocol));
         var job = new TransferJob(requestId ?? Guid.NewGuid().ToString("N"), TransferDirection.Outgoing, peer.Pin, peer.Name,
             files.Select(f => (f.Name, f.Size)).ToList(), files);
         _jobs[job.Id] = job;

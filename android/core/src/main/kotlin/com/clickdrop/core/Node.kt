@@ -223,6 +223,7 @@ class ClickDropNode(
 
     internal fun startSend(peerPin: String, files: List<OutgoingFile>, requestId: String?): String {
         val peer = trust.find(peerPin) ?: throw ClickDropException("not-paired", Reasons.describe("not-paired"))
+        if (requestId != null && jobs.containsKey(requestId)) throw ClickDropException(Reasons.PROTOCOL, Reasons.describe(Reasons.PROTOCOL))
         val job = TransferJob(requestId ?: TransferJob.newId(), TransferDirection.OUTGOING, peer.pin, peer.name, files.map { it.name to it.size }, files)
         jobs[job.id] = job
         publish(job)
